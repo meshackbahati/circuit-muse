@@ -5,7 +5,7 @@
 
 import { isTauri, invoke } from '../desktop/tauriBridge';
 import { getApiBase } from '../lib/apiBase';
-import { detectEnginePort, getEngineUrl } from './engineConfig';
+import { detectEnginePort, getEngineUrl, waitForEnginePort } from './engineConfig';
 
 export type DependencyStatus = 'installed' | 'missing' | 'partial' | 'unknown';
 export type HostOS = 'windows' | 'macos' | 'linux' | 'unknown';
@@ -85,18 +85,31 @@ export async function scanDependencies(): Promise<Dependency[]> {
   const deps: Dependency[] = [];
   const host = hostPlatform();
 
-  // Backend connectivity
+  // Backend connectivity. The shell knows the port as soon as the engine
+  // binds it, which is earlier than the first successful HTTP request on a
+  // cold Windows start. Ask the shell first, then wait for the health route
+  // instead of reporting a starting engine as missing.
   let backendOnline = false;
   if (isTauri()) {
-    // The engine can report ready just before its HTTP server starts accepting
-    // requests; discover the active port instead of trusting a stale saved one.
-    await detectEnginePort();
+    const shellPort = await waitForEnginePort(3_000);
+    if (!shellPort) await detectEnginePort();
   }
-  try {
-    const healthUrl = isTauri() ? `${getEngineUrl()}/health` : '/health';
-    const resp = await fetch(healthUrl);
-    backendOnline = resp.ok;
-  } catch { /* */ }
+  const healthDeadline = Date.now() + (isTauri() ? 15_000 : 0);
+  for (;;) {
+    if (isTauri()) await waitForEnginePort(0);
+    try {
+      const healthUrl = isTauri() ? `${getEngineUrl()}/health` : '/health';
+      const resp = await fetch(healthUrl);
+      if (resp.ok) {
+        backendOnline = true;
+        break;
+      }
+    } catch {
+      // The engine is still starting or restarting.
+    }
+    if (Date.now() >= healthDeadline) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
 
   deps.push({
     id: 'backend',

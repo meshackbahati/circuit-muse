@@ -54,15 +54,25 @@ pub fn run() {
 
 fn get_target_triple() -> &'static str {
     #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-    { "x86_64-pc-windows-msvc" }
+    {
+        "x86_64-pc-windows-msvc"
+    }
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    { "x86_64-unknown-linux-gnu" }
+    {
+        "x86_64-unknown-linux-gnu"
+    }
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-    { "aarch64-unknown-linux-gnu" }
+    {
+        "aarch64-unknown-linux-gnu"
+    }
     #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    { "x86_64-apple-darwin" }
+    {
+        "x86_64-apple-darwin"
+    }
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    { "aarch64-apple-darwin" }
+    {
+        "aarch64-apple-darwin"
+    }
     #[cfg(not(any(
         all(target_os = "windows", target_arch = "x86_64"),
         all(target_os = "linux", target_arch = "x86_64"),
@@ -70,7 +80,9 @@ fn get_target_triple() -> &'static str {
         all(target_os = "macos", target_arch = "x86_64"),
         all(target_os = "macos", target_arch = "aarch64")
     )))]
-    { "unknown" }
+    {
+        "unknown"
+    }
 }
 
 fn resolve_sidecar_path(_app: &tauri::AppHandle, name: &str) -> Option<String> {
@@ -106,11 +118,20 @@ fn resolve_sidecar_path(_app: &tauri::AppHandle, name: &str) -> Option<String> {
     None
 }
 
+/// Append-only engine log. A failed start on Windows used to leave only the
+/// last two lines in a status bar, which is not enough to diagnose a missing
+/// DLL or a blocked port. The path is reported with `engine-failed` so the
+/// window can point the user at the full transcript.
+fn engine_log_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().ok()?.join("logs");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("engine.log"))
+}
+
 fn find_engine_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     use tauri::Manager;
-    let mut candidates = vec![
-        std::path::PathBuf::from("engine"),
-    ];
+    let mut candidates = vec![std::path::PathBuf::from("engine")];
     if let Ok(exe_dir) = std::env::current_exe() {
         if let Some(parent) = exe_dir.parent() {
             candidates.push(parent.join("engine"));
@@ -137,7 +158,11 @@ fn qemu_binary_path(app: &tauri::AppHandle, arch: &str) -> Option<String> {
         _ => return None,
     };
     // Matches the folders esp32_qemu_install writes to.
-    let folder = if arch == "riscv32" { "esp32-riscv" } else { "esp32" };
+    let folder = if arch == "riscv32" {
+        "esp32-riscv"
+    } else {
+        "esp32"
+    };
     let name = if cfg!(target_os = "windows") {
         format!("{name}.exe")
     } else {
@@ -180,11 +205,20 @@ fn spawn_python_fallback(
     };
 
     let mut child = if venv_python.exists() {
-        eprintln!("[engine] Spawning fallback using virtualenv python: {}", venv_python.display());
+        eprintln!(
+            "[engine] Spawning fallback using virtualenv python: {}",
+            venv_python.display()
+        );
         Command::new(venv_python)
             .arg(&engine_dir_str)
-            .env("ARDUINO_CLI_PATH", arduino_cli_path.as_deref().unwrap_or(""))
-            .env("QEMU_ESP32_BINARY", qemu_xtensa_path.as_deref().unwrap_or("qemu-system-xtensa"))
+            .env(
+                "ARDUINO_CLI_PATH",
+                arduino_cli_path.as_deref().unwrap_or(""),
+            )
+            .env(
+                "QEMU_ESP32_BINARY",
+                qemu_xtensa_path.as_deref().unwrap_or("qemu-system-xtensa"),
+            )
             .env("CIRCUIT_MUSE_PARENT_PID", std::process::id().to_string())
             .env("WASI_SDK", &wasi_sdk)
             .env("QEMU_RISCV32_BINARY", &qemu_riscv)
@@ -201,8 +235,14 @@ fn spawn_python_fallback(
     if child.is_none() {
         child = Command::new("python3")
             .arg(&engine_dir_str)
-            .env("ARDUINO_CLI_PATH", arduino_cli_path.as_deref().unwrap_or(""))
-            .env("QEMU_ESP32_BINARY", qemu_xtensa_path.as_deref().unwrap_or("qemu-system-xtensa"))
+            .env(
+                "ARDUINO_CLI_PATH",
+                arduino_cli_path.as_deref().unwrap_or(""),
+            )
+            .env(
+                "QEMU_ESP32_BINARY",
+                qemu_xtensa_path.as_deref().unwrap_or("qemu-system-xtensa"),
+            )
             .env("CIRCUIT_MUSE_PARENT_PID", std::process::id().to_string())
             .env("WASI_SDK", &wasi_sdk)
             .env("QEMU_RISCV32_BINARY", &qemu_riscv)
@@ -213,12 +253,18 @@ fn spawn_python_fallback(
             .or_else(|_| {
                 Command::new("python")
                     .arg(&engine_dir_str)
-                    .env("ARDUINO_CLI_PATH", arduino_cli_path.as_deref().unwrap_or(""))
-                    .env("QEMU_ESP32_BINARY", qemu_xtensa_path.as_deref().unwrap_or("qemu-system-xtensa"))
+                    .env(
+                        "ARDUINO_CLI_PATH",
+                        arduino_cli_path.as_deref().unwrap_or(""),
+                    )
+                    .env(
+                        "QEMU_ESP32_BINARY",
+                        qemu_xtensa_path.as_deref().unwrap_or("qemu-system-xtensa"),
+                    )
                     .env("CIRCUIT_MUSE_PARENT_PID", std::process::id().to_string())
                     .env("WASI_SDK", &wasi_sdk)
                     .env("QEMU_RISCV32_BINARY", &qemu_riscv)
-            .env("ARDUINO_CLI_FALLBACK", &cli_fallback)
+                    .env("ARDUINO_CLI_FALLBACK", &cli_fallback)
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .spawn()
@@ -291,6 +337,10 @@ async fn start_engine(app: &tauri::AppHandle) {
     if let Some(ref path) = sidecar_path {
         eprintln!("[engine] engine sidecar: {}", path);
     }
+    let log_path = engine_log_path(app);
+    if let Some(ref path) = log_path {
+        eprintln!("[engine] log: {}", path.display());
+    }
 
     // Supervise the engine: restart it if it exits while the app is open
     // (crash, killed, port trouble) and tell the window the new port. Give
@@ -311,13 +361,15 @@ async fn start_engine(app: &tauri::AppHandle) {
         let command = match engine_sidecar {
             Ok(command) => command,
             Err(e) => {
-                eprintln!("[engine] sidecar not found: {}. Trying Python fallback...", e);
+                eprintln!(
+                    "[engine] sidecar not found: {}. Trying Python fallback...",
+                    e
+                );
                 start_python_fallback(app, &arduino_cli_path, &qemu_xtensa_path);
                 return;
             }
         };
-        let mut command =
-            command.env("CIRCUIT_MUSE_PARENT_PID", std::process::id().to_string());
+        let mut command = command.env("CIRCUIT_MUSE_PARENT_PID", std::process::id().to_string());
         if let Some(ref cli_path) = arduino_cli_path {
             command = command.env("ARDUINO_CLI_PATH", cli_path);
         }
@@ -337,6 +389,22 @@ async fn start_engine(app: &tauri::AppHandle) {
             command = command.env("QEMU_RISCV32_BINARY", path);
         }
 
+        let mut log = log_path.as_ref().and_then(|path| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .ok()
+        });
+        if let Some(file) = log.as_mut() {
+            use std::io::Write;
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let _ = writeln!(file, "\n--- engine start (unix {stamp}) ---");
+        }
+
         let started = std::time::Instant::now();
         let mut stderr_tail: std::collections::VecDeque<String> = std::collections::VecDeque::new();
         match command.spawn() {
@@ -348,6 +416,10 @@ async fn start_engine(app: &tauri::AppHandle) {
                     match event {
                         CommandEvent::Stdout(line_bytes) => {
                             let line = String::from_utf8_lossy(&line_bytes);
+                            if let Some(file) = log.as_mut() {
+                                use std::io::Write;
+                                let _ = writeln!(file, "{}", line.trim_end());
+                            }
                             if let Some(port) = parse_engine_port(&line) {
                                 app.state::<engine_process::EnginePort>().set(port);
                                 let _ = app.emit("engine-ready", port);
@@ -356,6 +428,10 @@ async fn start_engine(app: &tauri::AppHandle) {
                         CommandEvent::Stderr(line_bytes) => {
                             let line = String::from_utf8_lossy(&line_bytes).trim_end().to_string();
                             eprintln!("[engine] {}", line);
+                            if let Some(file) = log.as_mut() {
+                                use std::io::Write;
+                                let _ = writeln!(file, "{}", line);
+                            }
                             stderr_tail.push_back(line);
                             if stderr_tail.len() > 12 {
                                 stderr_tail.pop_front();
@@ -363,16 +439,27 @@ async fn start_engine(app: &tauri::AppHandle) {
                         }
                         CommandEvent::Error(err) => {
                             eprintln!("[engine] error: {}", err);
+                            if let Some(file) = log.as_mut() {
+                                use std::io::Write;
+                                let _ = writeln!(file, "error: {}", err);
+                            }
                         }
                         CommandEvent::Terminated(status) => {
                             eprintln!("[engine] exited: {:?}", status);
+                            if let Some(file) = log.as_mut() {
+                                use std::io::Write;
+                                let _ = writeln!(file, "exited: {:?}", status);
+                            }
                         }
                         _ => {}
                     }
                 }
             }
             Err(err) => {
-                eprintln!("[engine] Failed to spawn engine sidecar: {}. Trying Python fallback...", err);
+                eprintln!(
+                    "[engine] Failed to spawn engine sidecar: {}. Trying Python fallback...",
+                    err
+                );
                 start_python_fallback(app, &arduino_cli_path, &qemu_xtensa_path);
                 return;
             }
@@ -395,13 +482,20 @@ async fn start_engine(app: &tauri::AppHandle) {
         if quick_failures >= 5 {
             let reason: Vec<String> = stderr_tail.into_iter().collect();
             eprintln!("[engine] giving up after {} quick failures", quick_failures);
+            let log_path_str = log_path
+                .as_ref()
+                .map(|path| path.to_string_lossy().to_string())
+                .unwrap_or_default();
             let _ = app.emit(
                 "engine-failed",
-                serde_json::json!({ "message": reason.join("\n") }),
+                serde_json::json!({ "message": reason.join("\n"), "logPath": log_path_str }),
             );
             return;
         }
-        eprintln!("[engine] restarting engine (attempt {})", quick_failures + 1);
+        eprintln!(
+            "[engine] restarting engine (attempt {})",
+            quick_failures + 1
+        );
         tokio::time::sleep(std::time::Duration::from_secs(quick_failures.max(1) as u64)).await;
     }
 }
@@ -421,7 +515,10 @@ fn start_python_fallback(
 ) {
     if let Some(engine_dir) = find_engine_dir(app) {
         if spawn_python_fallback(app, &engine_dir, arduino_cli_path, qemu_xtensa_path).is_some() {
-            eprintln!("[engine] Python fallback started successfully from {}", engine_dir.display());
+            eprintln!(
+                "[engine] Python fallback started successfully from {}",
+                engine_dir.display()
+            );
             return;
         }
     }

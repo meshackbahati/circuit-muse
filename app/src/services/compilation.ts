@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getApiBase } from '../lib/apiBase';
+import { waitForEnginePort } from './engineConfig';
 import type { ESP32BoardOptions, SpiffsFile } from '../types/boardOptions';
 
 export interface SketchFile {
@@ -61,7 +62,10 @@ export type CompileProgress = (info: {
 
 const POLL_INTERVAL_MS = 2000;
 /** How long a compile waits for an unreachable engine (starting/restarting). */
-const ENGINE_REACH_TIMEOUT_MS = 20_000;
+// A cold start of the packaged engine unpacks a PyInstaller archive and is
+// scanned by antivirus on Windows; 20 s was shorter than that on slow
+// machines, so a working engine was reported as unreachable.
+const ENGINE_REACH_TIMEOUT_MS = 60_000;
 const MAX_POLL_DURATION_MS = 15 * 60 * 1000; // 15 minutes — covers cold ESP-IDF builds
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -110,6 +114,10 @@ export async function compileCode(
   // before reporting that it cannot be reached.
   const reachDeadline = Date.now() + ENGINE_REACH_TIMEOUT_MS;
   for (;;) {
+    // The shell learns the actual port when the engine binds it, which can
+    // happen after this function starts. Ask on every attempt so a missed
+    // engine-ready event or a restart does not leave us retrying a stale port.
+    await waitForEnginePort(0);
     try {
       const startResp = await axios.post<CompileStartResponse>(
         `${getApiBase()}/compile/start`,

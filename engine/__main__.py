@@ -69,17 +69,34 @@ def bind_available_port(start_port: int = 8001, max_port: int = 8100) -> socket.
 
 
 def _process_alive(pid: int) -> bool:
-    """Return True while ``pid`` is running. Never sends a signal on Windows."""
+    """Return True while ``pid`` is running. Never sends a signal on Windows.
+
+    A failed query is treated as alive: refusing to start because the parent
+    could not be inspected would turn an access-denied result into an
+    immediate shutdown. Only a process that Windows reports as exited, or a
+    PID that no longer exists, counts as gone.
+    """
     if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
 
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
         PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        ERROR_INVALID_PARAMETER = 87
         STILL_ACTIVE = 259
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
-            return False
+            # ERROR_INVALID_PARAMETER means the PID does not exist. Any other
+            # error (access denied, a protected process) says nothing about
+            # whether the parent is alive, so keep the engine running.
+            return ctypes.get_last_error() != ERROR_INVALID_PARAMETER
         try:
             code = wintypes.DWORD()
             if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
@@ -96,13 +113,20 @@ def _process_alive(pid: int) -> bool:
     return True
 
 
-def _watch_parent(server: "uvicorn.Server", parent_pid: int, interval: float = 2.0) -> None:
+def _watch_parent(
+    server: "uvicorn.Server",
+    parent_pid: int,
+    interval: float = 2.0,
+    grace: float = 15.0,
+) -> None:
     """Shut the engine down if the desktop app that started it has gone.
 
     Covers a crash or a forced kill of the app, where no stop signal reaches
     the engine. A normal uvicorn shutdown still runs, so emulator processes
-    are stopped too.
+    are stopped too. The first check is delayed so a slow Windows start, in
+    which the parent cannot be queried yet, does not stop the engine.
     """
+    time.sleep(grace)
     while not server.should_exit:
         if not _process_alive(parent_pid):
             print("[CircuitMuse Engine] Desktop app exited, shutting down", flush=True)

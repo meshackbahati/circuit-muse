@@ -11,6 +11,43 @@ export interface OpenAICompatibleOptions {
   nvidiaProxy?: boolean;
 }
 
+/**
+ * Reduce a base URL entered in the settings panel to the root the client
+ * appends API paths to.
+ *
+ * Provider dashboards usually show the base URL ending in `/v1`, and some
+ * documentation gives the full chat endpoint. Appending `/v1/chat/completions`
+ * to either produced `/v1/v1/chat/completions`, which the provider rejected
+ * with a 404. A path that merely contains `/v1` (for example OpenRouter's
+ * `/api`) is left intact because the version segment is not at the end.
+ */
+export function normalizeOpenAIBaseUrl(raw: string): string {
+  let url = raw.trim().replace(/\/+$/, '');
+  url = url.replace(/\/chat\/completions$/i, '');
+  url = url.replace(/\/v1$/i, '');
+  return url.replace(/\/+$/, '');
+}
+
+/** Read the message a provider put in an error body instead of showing raw
+ *  JSON in the chat transcript. */
+async function describeError(response: Response, providerId: string): Promise<string> {
+  const text = await response.text();
+  let message = text;
+  try {
+    const parsed = JSON.parse(text);
+    message =
+      parsed?.error?.message ??
+      parsed?.error ??
+      parsed?.message ??
+      parsed?.detail ??
+      text;
+    if (typeof message !== 'string') message = JSON.stringify(message);
+  } catch {
+    // Not JSON; keep the body as sent.
+  }
+  return `${providerId} API error ${response.status}: ${message}`;
+}
+
 export class OpenAICompatibleProvider implements LLMProvider {
   id: ProviderId;
   private baseUrl: string;
@@ -24,7 +61,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     options: OpenAICompatibleOptions = {},
   ) {
     this.id = id;
-    this.baseUrl = baseUrl.replace(/\/$/, '');
+    this.baseUrl = normalizeOpenAIBaseUrl(baseUrl);
     this.apiKey = apiKey;
     this.nvidiaProxy = options.nvidiaProxy === true;
   }
@@ -63,8 +100,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`${this.id} API error ${response.status}: ${error}`);
+      throw new Error(await describeError(response, this.id));
     }
     if (!response.body) {
       throw new Error(`${this.id} returned an empty response body`);

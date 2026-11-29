@@ -292,3 +292,61 @@ describe('NVIDIA NIM provider', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/models');
   });
 });
+
+describe('custom OpenAI-compatible base URLs', () => {
+  it('does not repeat /v1 when the settings value already ends with it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ id: 'model-a' }] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = new OpenAICompatibleProvider(
+      'custom', 'https://apihub.agnes-ai.com/v1', 'sk-test',
+    );
+    await provider.listModels();
+    expect(fetchMock.mock.calls[0][0]).toBe('https://apihub.agnes-ai.com/v1/models');
+  });
+
+  it('accepts a full chat endpoint pasted from provider documentation', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ id: 'model-a' }] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = new OpenAICompatibleProvider(
+      'custom', 'https://api.example.com/v1/chat/completions/', 'sk-test',
+    );
+    await provider.listModels();
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.com/v1/models');
+  });
+
+  it('keeps a version segment that is not at the end of the path', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ id: 'model-a' }] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = new OpenAICompatibleProvider(
+      'openrouter', 'https://openrouter.ai/api', 'sk-test',
+    );
+    await provider.listModels();
+    expect(fetchMock.mock.calls[0][0]).toBe('https://openrouter.ai/api/v1/models');
+  });
+
+  it('reports the provider message from a JSON error body', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      text: async () => JSON.stringify({
+        error: { message: 'Invalid URL (POST /v1/v1/chat/completions)' },
+      }),
+    }));
+    const provider = new OpenAICompatibleProvider(
+      'custom', 'https://apihub.agnes-ai.com/v1', 'sk-test',
+    );
+    await expect(provider.chat({
+      model: 'model-a',
+      messages: [{ id: 'u', role: 'user', content: 'hello', timestamp: 0 }],
+    })).rejects.toThrow('custom API error 404: Invalid URL');
+  });
+});

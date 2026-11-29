@@ -23,9 +23,9 @@ fn should_use_software_rendering() -> bool {
 
     std::fs::read_dir("/dev/dri")
         .map(|entries| {
-            entries.flatten().any(|entry| {
-                entry.file_name().to_string_lossy().starts_with("renderD")
-            })
+            entries
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().starts_with("renderD"))
         })
         .unwrap_or(true)
 }

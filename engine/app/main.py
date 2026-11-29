@@ -93,6 +93,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def allow_private_network(request, call_next):
+    """Let the Windows WebView reach the loopback engine.
+
+    Chromium classifies a request from ``http://tauri.localhost`` to
+    ``127.0.0.1`` as a private-network request and asks for this header on
+    the preflight. Without it the browser blocks the request before it
+    reaches FastAPI, which looks like an engine that never started.
+    """
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
+
 # Include routers
 app.include_router(compile.router, prefix="/api/compile", tags=["compilation"])
 app.include_router(compile_chip.router, prefix="/api/compile-chip", tags=["custom-chips"])

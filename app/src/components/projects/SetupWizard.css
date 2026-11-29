@@ -89,6 +89,17 @@
   background: color-mix(in srgb, var(--color-feedback-success) 8%, transparent);
 }
 
+.setup-engine-error {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-feedback-error) 35%, transparent);
+  background: color-mix(in srgb, var(--color-feedback-error) 8%, transparent);
+  font: var(--text-footnote);
+  color: var(--color-feedback-error);
+  overflow-wrap: anywhere;
+}
+
 .setup-section + .setup-section {
   margin-top: 16px;
 }

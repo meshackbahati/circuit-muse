@@ -53,7 +53,18 @@ _TEMPLATE_DIR = Path(__file__).parent / 'esp-idf-template'
 # Set CIRCUIT_MUSE_PERSISTENT_BUILD_DIR=0 to fall back to the legacy tempfile flow
 # without rebuilding the image (escape hatch if the persistent dir misbehaves
 # in production).
-_BUILD_ROOT = Path(os.environ.get('CIRCUIT_MUSE_BUILD_ROOT', '/var/lib/circuit-muse-build'))
+if os.name == 'nt':
+    # Windows has no /var/lib; that path resolves to the root of the current
+    # drive and is not writable by a standard user. Keep the cache under the
+    # user's local data folder instead.
+    _local_app_data = os.environ.get('LOCALAPPDATA')
+    _default_build_root = (
+        Path(_local_app_data) if _local_app_data else Path.home() / 'AppData' / 'Local'
+    ) / 'CircuitMuse' / 'build'
+else:
+    _default_build_root = Path('/var/lib/circuit-muse-build')
+
+_BUILD_ROOT = Path(os.environ.get('CIRCUIT_MUSE_BUILD_ROOT', str(_default_build_root)))
 _USE_PERSISTENT_DIR = (
     os.environ.get('CIRCUIT_MUSE_PERSISTENT_BUILD_DIR', '1')
     not in ('0', 'false', 'False', '')

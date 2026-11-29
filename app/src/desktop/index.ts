@@ -140,15 +140,16 @@ export const mountDesktop = (): void => {
     showEngineNotice('#f59e0b', 'Engine stopped unexpectedly. Restarting it...');
     dlog('engine-stopped');
   });
-  void listen<{ message?: string }>('engine-failed', (event) => {
+  void listen<{ message?: string; logPath?: string }>('engine-failed', (event) => {
     clearEnginePort();
     const reason = (event.payload?.message ?? '').trim().split('\n').slice(-2).join(' ');
+    const logPath = (event.payload?.logPath ?? '').trim();
     showEngineNotice(
       '#ef4444',
-      `The engine could not start${reason ? `: ${reason}` : '.'} Restart CircuitMuse; if it keeps failing, reinstall it.`,
+      `The engine could not start${reason ? `: ${reason}` : '.'} Restart CircuitMuse; if it keeps failing, reinstall it.${logPath ? ` Log: ${logPath}` : ''}`,
       true,
     );
-    dlog(`engine-failed: ${event.payload?.message ?? ''}`);
+    dlog(`engine-failed: ${event.payload?.message ?? ''} (log: ${logPath})`);
   });
 
   void installDesktopMenuListener();

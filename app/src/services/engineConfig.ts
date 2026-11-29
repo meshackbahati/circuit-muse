@@ -2,6 +2,8 @@
  * Engine configuration - auto-detects the engine port.
  */
 
+import { invoke } from '../desktop/tauriBridge';
+
 const ENGINE_PORT_KEY = 'circuit-muse-engine-port';
 const DEFAULT_PORT = 8001;
 const MAX_PORT = 8100;
@@ -42,6 +44,30 @@ export function clearEnginePort(): void {
     localStorage.removeItem(ENGINE_PORT_KEY);
   } catch {
     // Storage may be unavailable.
+  }
+}
+
+/**
+ * Ask the desktop shell which port its own engine reported, polling while
+ * the engine starts. The shell prints the port as soon as the socket is
+ * bound, which is earlier than the first successful health request on a
+ * slow Windows start. Returns null outside the desktop shell or when no
+ * port is reported within the timeout.
+ */
+export async function waitForEnginePort(timeoutMs = 5_000): Promise<number | null> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const port = await invoke<number | null>('engine_port');
+      if (typeof port === 'number' && port > 0) {
+        if (cachedPort !== port) setEnginePort(port);
+        return port;
+      }
+    } catch {
+      return null;
+    }
+    if (Date.now() >= deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
 

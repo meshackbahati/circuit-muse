@@ -53,6 +53,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onClose }) => {
   const [installing, setInstalling] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<Record<string, QemuInstallProgress | null>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [engineError, setEngineError] = useState<string | null>(null);
 
   const rescan = useCallback(async () => {
     const updated = await scanDependencies();
@@ -62,6 +63,45 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onClose }) => {
 
   useEffect(() => {
     rescan().finally(() => setLoading(false));
+  }, [rescan]);
+
+  // The engine usually outlives the first scan: a cold start can take several
+  // seconds, and a restart changes the port. Follow both events instead of
+  // leaving the wizard with a stale "Backend missing" row.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { listen } = await import('../../desktop/tauriBridge');
+        const ready = await listen('engine-ready', () => {
+          setEngineError(null);
+          void rescan();
+        });
+        const failed = await listen<{ message?: string; logPath?: string }>('engine-failed', (event) => {
+          const reason = (event.payload?.message ?? '').trim();
+          const logPath = (event.payload?.logPath ?? '').trim();
+          setEngineError(
+            `${reason || 'The simulation engine could not start.'}${logPath ? ` Full log: ${logPath}` : ''}`,
+          );
+        });
+        if (cancelled) {
+          ready();
+          failed();
+          return;
+        }
+        unlisten = () => {
+          ready();
+          failed();
+        };
+      } catch {
+        // Event listeners are unavailable outside the desktop shell.
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, [rescan]);
 
   const required = deps.filter((d) => d.required);
@@ -204,6 +244,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onClose }) => {
         ) : (
           <>
             <div className="setup-body">
+              {engineError && (
+                <div className="setup-engine-error" role="alert">
+                  The simulation engine could not start. {engineError}
+                </div>
+              )}
               <div className={`setup-summary${allRequiredReady ? ' setup-summary--ok' : ''}`}>
                 {allRequiredReady
                   ? 'Everything required is ready. Optional runtimes add more boards.'
