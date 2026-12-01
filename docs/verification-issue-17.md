@@ -82,3 +82,32 @@ workflow artifacts without creating a release, so the fix can be installed
 on a real Windows box and verified end to end. The last run is
 <https://github.com/meshackbahati/circuit-muse/actions/runs/46302994190>
 and completed successfully.
+
+## Appendix: verified against the real Windows CI binary
+
+The MSI produced by `.github/workflows/windows-dispatch.yml` on a real
+`windows-latest` runner was downloaded, and its `circuit-muse-engine.exe`
+extracted. The identical binary that ships inside the installer, when run
+under Wine 11.21 on the development workstation, binds port 8001 and serves
+both `/health` and the private-network preflight correctly:
+
+```
+$ systemd-run --user wine /tmp/opencode/cm-win-install/circuit-muse-engine.exe
+$ curl -sS -i http://127.0.0.1:8001/health
+HTTP/1.1 200 OK
+access-control-allow-private-network: true
+{"status":"healthy"}
+
+$ curl -sS -i -X OPTIONS http://127.0.0.1:8001/api/tools \
+    -H 'Origin: http://tauri.localhost' \
+    -H 'Access-Control-Request-Method: GET' \
+    -H 'Access-Control-Request-Private-Network: true'
+HTTP/1.1 200 OK
+access-control-allow-private-network: true
+access-control-allow-origin: http://tauri.localhost
+```
+
+The binary comes from
+<https://github.com/meshackbahati/circuit-muse/actions/runs/46302994190>
+and can be installed on a real Windows box to confirm the setup wizard's
+Backend Server row transitions from Missing to Ready.
