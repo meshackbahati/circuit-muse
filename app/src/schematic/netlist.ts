@@ -18,6 +18,7 @@
 import { UnionFind } from '../simulation/spice/unionFind';
 import { GROUND_PIN_RE } from '../simulation/spice/NetlistBuilder';
 import { BOARD_PIN_GROUPS } from '../simulation/spice/boardPinGroups';
+import { bulbRating } from '../simulation/spice/basicCircuitModel';
 import { BOARD_KIND_LABELS, type BoardKind } from '../types/board';
 import {
   type BoxPinSpec,
@@ -37,6 +38,13 @@ import {
   pushButtonSymbol,
   resistorSymbol,
   spdtSymbol,
+  batteryCellSymbol,
+  fuseSymbol,
+  lampSymbol,
+  motorDcSymbol,
+  pushOpenSymbol,
+  solarCellSymbol,
+  spstSymbol,
   adaptSymbol,
 } from './symbols';
 import {
@@ -409,7 +417,185 @@ function primitiveFor(metadataId: string): PrimitiveSpec | null {
       },
     };
   }
-  return inSymbolOrder(commonPartFor(id));
+  return inSymbolOrder(basicKitPartFor(id) ?? commonPartFor(id));
+}
+
+// ── Basic circuits kit ────────────────────────────────────────────────────
+//
+// School physics parts (BasicCircuitElements.ts). Element pins: cells and
+// supplies '+' / '−', loads '1' / '2', SPDT COM/A/B, rheostat A/B/W.
+
+const NEG_ALIASES = ['−', '-', 'GND'];
+const POS_ALIASES = ['+', 'VCC'];
+const TERMINAL_2 = 'TerminalBlock:TerminalBlock_bornier-2_P5.08mm';
+const HEADER_2 = 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical';
+
+const KIT_CELLS: Record<string, { label: string; volts: string; fp: string }> = {
+  'cell-aa': { label: 'AA', volts: '1.5', fp: 'Battery:BatteryHolder_Keystone_2460_1xAA' },
+  'cell-aaa': { label: 'AAA', volts: '1.5', fp: 'Battery:BatteryHolder_Keystone_2466_1xAAA' },
+  // No standard C / D holder footprint: leads to a 2-way terminal block.
+  'cell-c': { label: 'C', volts: '1.5', fp: TERMINAL_2 },
+  'cell-d': { label: 'D', volts: '1.5', fp: TERMINAL_2 },
+  'cell-nimh': { label: 'NiMH', volts: '1.2', fp: 'Battery:BatteryHolder_Keystone_2460_1xAA' },
+  'cell-cr2032': { label: 'CR2032', volts: '3', fp: 'Battery:BatteryHolder_Keystone_3034_1x20mm' },
+  'cell-18650': { label: '18650', volts: '3.7', fp: 'Battery:BatteryHolder_Keystone_1042_1x18650' },
+};
+
+const SWITCH_NAMES: Record<string, string> = {
+  'switch-spst': 'Toggle switch',
+  'switch-knife': 'Knife switch',
+};
+
+/** Cells in a kit battery pack (2–4 AA). */
+function packCells(p: Record<string, unknown>): number {
+  const n = Math.round(Number(p.cells ?? 2));
+  return Number.isFinite(n) ? Math.min(4, Math.max(1, n)) : 2;
+}
+
+/** EMF of a kit source in volts, or null when it is not a fixed DC rail. */
+function kitSourceVolts(id: string, p: Record<string, unknown>): number | null {
+  const num = (v: unknown, d: number) => {
+    const x = Number(v);
+    return v !== undefined && v !== '' && Number.isFinite(x) ? x : d;
+  };
+  if (KIT_CELLS[id]) return num(p.voltage, Number(KIT_CELLS[id].volts));
+  if (id === 'cell-pack') return packCells(p) * 1.5;
+  if (id === 'lead-acid-battery') return num(p.voltage, 6);
+  if (id === 'bench-supply') return num(p.voltage, 3);
+  return null;
+}
+
+function basicKitPartFor(id: string): PrimitiveSpec | null {
+  const polar = namedPins([['1', POS_ALIASES], ['2', NEG_ALIASES]]);
+  const cell = KIT_CELLS[id];
+  if (cell) {
+    return {
+      symbol: batteryCellSymbol,
+      pins: polar,
+      ref: 'BT',
+      footprint: cell.fp,
+      value: (p) => `${formatValue(p.voltage, '', cell.volts)}V ${cell.label}`,
+    };
+  }
+  if (id === 'cell-pack' || id === 'lead-acid-battery') {
+    return {
+      symbol: batterySymbol,
+      pins: polar,
+      ref: 'BT',
+      footprint: TERMINAL_2,
+      value: (p) => {
+        const v = engineering(kitSourceVolts(id, p) ?? 0);
+        return id === 'cell-pack' ? `${v}V ${packCells(p)}xAA` : `${v}V lead-acid`;
+      },
+    };
+  }
+  if (id === 'bench-supply') {
+    return {
+      symbol: () => sourceSymbol('dc'),
+      pins: polar,
+      ref: 'V',
+      footprint: HEADER_2,
+      value: (p) => `${formatValue(p.voltage, '', '3')}V DC ${formatValue(p.currentLimit, '', '1')}A max`,
+    };
+  }
+  if (id === 'solar-cell') {
+    return {
+      symbol: solarCellSymbol,
+      pins: polar,
+      ref: 'SC',
+      footprint: HEADER_2,
+      value: () => 'Solar cell 2V',
+    };
+  }
+  if (id === 'bulb' || id === 'bulb-torch') {
+    return {
+      symbol: lampSymbol,
+      pins: namedPins([['1', ['1']], ['2', ['2']]]),
+      ref: 'LA',
+      footprint: TERMINAL_2,
+      value: (p, m) => {
+        const r = bulbRating(m, p);
+        return `${+r.v.toPrecision(3)}V ${+r.p.toPrecision(3)}W`;
+      },
+    };
+  }
+  if (id === 'dc-motor') {
+    return {
+      symbol: motorDcSymbol,
+      pins: namedPins([['1', ['1', '+']], ['2', ['2', '−', '-']]]),
+      ref: 'M',
+      footprint: TERMINAL_2,
+      value: (p) => `DC motor ${formatValue(p.ratedVoltage, '', '3')}V`,
+    };
+  }
+  if (id === 'buzzer-dc') {
+    return {
+      symbol: buzzerSymbol,
+      // Device:Buzzer: pin 1 = −, pin 2 = +.
+      pins: namedPins([['1', NEG_ALIASES], ['2', POS_ALIASES]]),
+      ref: 'BZ',
+      footprint: 'Buzzer_Beeper:Buzzer_12x9.5RM7.6',
+      value: () => 'Active buzzer',
+    };
+  }
+  if (id === 'heater') {
+    return {
+      symbol: resistorSymbol,
+      pins: namedPins([['1', ['1']], ['2', ['2']]]),
+      ref: 'R',
+      footprint: TERMINAL_2,
+      value: (p) => `${formatValue(p.resistance, '', '5')}Ω ${formatValue(p.ratedPower, '', '2')}W heater`,
+    };
+  }
+  if (SWITCH_NAMES[id]) {
+    return {
+      symbol: spstSymbol,
+      pins: namedPins([['1', ['1']], ['2', ['2']]]),
+      ref: 'SW',
+      footprint: TERMINAL_2, // panel switch wired to the board
+      value: () => SWITCH_NAMES[id],
+    };
+  }
+  if (id === 'push-make' || id === 'push-break') {
+    const make = id === 'push-make';
+    return {
+      symbol: make ? pushButtonSymbol : pushOpenSymbol,
+      pins: namedPins([['1', ['1']], ['2', ['2']]]),
+      ref: 'SW',
+      footprint: BUTTON_FP,
+      value: () => (make ? 'Push-to-make' : 'Push-to-break'),
+    };
+  }
+  if (id === 'switch-spdt') {
+    return {
+      symbol: spdtSymbol,
+      // Switch:SW_SPDT: pin 2 = common, 1 and 3 = throws.
+      pins: namedPins([['1', ['A']], ['2', ['COM']], ['3', ['B']]]),
+      ref: 'SW',
+      footprint: SLIDE_SWITCH_FP,
+      value: () => 'Two-way switch',
+    };
+  }
+  if (id === 'fuse') {
+    return {
+      symbol: fuseSymbol,
+      pins: namedPins([['1', ['1']], ['2', ['2']]]),
+      ref: 'F',
+      footprint: 'Fuse:Fuseholder_Cylinder-5x20mm_Schurter_0031_8201_Horizontal_Open',
+      value: (p) => `${formatValue(p.rating, '', '1')}A fuse`,
+    };
+  }
+  if (id === 'rheostat') {
+    return {
+      symbol: potentiometerSymbol,
+      // Device:R_Potentiometer: 1 and 3 = track ends, 2 = wiper.
+      pins: namedPins([['1', ['A']], ['2', ['W']], ['3', ['B']]]),
+      ref: 'RV',
+      footprint: 'Potentiometer_THT:Potentiometer_Bourns_3386P_Vertical',
+      value: (p) => `${formatValue(p.resistance, '', '50')}Ω rheostat`,
+    };
+  }
+  return null;
 }
 
 // ── Common parts with dedicated symbols ───────────────────────────────────
@@ -844,6 +1030,10 @@ function railHintsFor(metadataId: string, props: Record<string, unknown>): Recor
     const name = railName(bat[id])!;
     return { '+': { name, rank: 3 }, VCC: { name, rank: 3 } };
   }
+  // Basic-kit cells, packs and the bench supply (+1V5, +3V, +4V5, +6V ...).
+  const kitVolts = kitSourceVolts(id, props);
+  const kitRail = kitVolts === null ? null : railName(kitVolts);
+  if (kitRail) return { '+': { name: kitRail, rank: id === 'bench-supply' ? 2 : 3 } };
   return {};
 }
 

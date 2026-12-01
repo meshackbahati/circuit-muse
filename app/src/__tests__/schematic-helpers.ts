@@ -20,7 +20,7 @@ export function exampleToSchematicInput(example: ExampleProject): SchematicInput
     }
   } else {
     const filter = example.boardFilter;
-    if (filter !== 'analog' && filter !== 'digital') {
+    if (filter !== 'analog' && filter !== 'digital' && filter !== 'basic') {
       const kind = example.boardType || 'arduino-uno';
       boards.push({ id: kind, boardKind: kind, x: 50, y: 50 });
     }

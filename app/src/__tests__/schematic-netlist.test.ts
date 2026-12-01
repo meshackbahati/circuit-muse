@@ -229,8 +229,11 @@ describe('schematic netlist — every example', () => {
           const spiceSame = pinNetMap.get(a) === pinNetMap.get(b);
           const mineSame = nl.endpointNet.get(a) === nl.endpointNet.get(b);
           if (spiceSame && !mineSame) {
-            // Only the deliberate split of the single SPICE vcc_rail by voltage.
-            expect(pinNetMap.get(a), `${ex.id}: ${a} vs ${b}`).toBe('vcc_rail');
+            // Only the deliberate split of the single SPICE vcc_rail by voltage,
+            // or (board-less kit circuits) the solver grounding each separate
+            // loop at its source's negative terminal.
+            const basicGround = ex.boardFilter === 'basic' && pinNetMap.get(a) === '0';
+            if (!basicGround) expect(pinNetMap.get(a), `${ex.id}: ${a} vs ${b}`).toBe('vcc_rail');
           }
           if (mineSame && !spiceSame) {
             const net = nl.endpointNet.get(a)!;
