@@ -62,7 +62,9 @@ export default function PcbView({ onClose }: Props) {
   // Forward annotation: bring the saved layout in line with the circuit.
   const layout = useMemo(() => syncLayout(netlist, stored), [netlist, stored]);
   useEffect(() => {
-    if (layout !== stored) setStored(layout);
+    // Save only a real change: an equal layout in a new object must not
+    // trigger another render (that is how the view looped before).
+    if (layout !== stored && JSON.stringify(layout) !== JSON.stringify(stored)) setStored(layout);
   }, [layout, stored, setStored]);
 
   const undo = useRef<PcbLayout[]>([]);

@@ -341,10 +341,15 @@ export function translateLayout(layout: PcbLayout, dx: number, dy: number): PcbL
  * so renamed nets keep their copper).
  */
 export function syncLayout(nl: SchematicNetlist, prev: PcbLayout | null): PcbLayout {
+  const { parts } = partSources(nl);
+  // Nothing to place yet (empty canvas, or only parts without a footprint):
+  // keep the stored layout as it is. Placing again would return a fresh
+  // object every render, and the view saves whatever this returns, so that
+  // looped forever (React "maximum update depth").
+  if (prev && parts.length === 0) return prev;
   if (!prev || Object.keys(prev.parts).length === 0) {
     return autoPlace(nl, prev ?? undefined);
   }
-  const { parts } = partSources(nl);
   const ids = new Set(parts.map((p) => p.sourceId));
   const placed = new Map<string, PartPlacement>();
   for (const [id, pl] of Object.entries(prev.parts)) if (ids.has(id)) placed.set(id, pl);
