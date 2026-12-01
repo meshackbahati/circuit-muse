@@ -49,7 +49,8 @@ describe('schematic wires', () => {
               // hidden when wires show); a wire is checked against other parts.
               // The router treats its own part as an obstacle for every drop.
               if (!w.trunk && inside(w.points[0][0], w.points[0][1], pp.bounds)) continue;
-              expect(inside(x, y, pp.bounds), `${ex.id} ${w.net} crosses ${pp.part.ref}`).toBe(false);
+              // Plain check first: expect() per sample is the slow part of this test.
+              if (inside(x, y, pp.bounds)) expect(false, `${ex.id} ${w.net} crosses ${pp.part.ref}`).toBe(true);
             }
           }
         }

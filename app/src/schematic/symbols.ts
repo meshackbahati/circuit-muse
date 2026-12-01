@@ -491,7 +491,8 @@ export function boxSymbol(libId: string, refPrefix: string, description: string,
 
 // ── Power symbols ────────────────────────────────────────────────────────
 
-export type PowerNet = 'GND' | '+5V' | '+3V3';
+// Rails from parts ("+9V", "+12V", "VIN") are allowed besides the three board rails.
+export type PowerNet = 'GND' | '+5V' | '+3V3' | (string & {});
 
 export function powerSymbol(net: PowerNet): SymbolDef {
   if (net === 'GND') {

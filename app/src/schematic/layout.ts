@@ -157,8 +157,9 @@ export function netOfPin(part: SchPart, number: string): string | null {
   return part.pins.find((p) => p.number === number)?.net ?? null;
 }
 
+/** GND, +5V, +3V3 and part-defined rails (+9V, +1V5, -5V, VIN) get power symbols. */
 export function isPower(net: string): net is PowerNet {
-  return net === 'GND' || net === '+5V' || net === '+3V3';
+  return net === 'GND' || net === 'VIN' || /^[+-]\d+V\d*$/.test(net);
 }
 
 const PAPERS: Array<{ name: string; width: number; height: number }> = [
