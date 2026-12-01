@@ -112,6 +112,14 @@ export function printSchematic(drawing: SVGGElement, box: DrawingBox, projectNam
 html, body { margin: 0; background: #fff; }
 svg { display: block; width: 100%; height: auto; max-height: ${landscape ? 190 : 277}mm; }
 </style></head><body>${svg}</body></html>`;
+  return printHtmlDocument(html);
+}
+
+/**
+ * Print a complete HTML document from a hidden iframe (works in browsers
+ * and in the Tauri webview alike). Shared by the schematic and PCB prints.
+ */
+export function printHtmlDocument(html: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
@@ -138,6 +146,6 @@ svg { display: block; width: 100%; height: auto; max-height: ${landscape ? 190 :
   });
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }

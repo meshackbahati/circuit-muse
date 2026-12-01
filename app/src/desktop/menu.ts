@@ -22,6 +22,7 @@
  * API isn't present.
  */
 
+import { usePcbStore } from '../pcb/store';
 import { listen } from './tauriBridge';
 import { dlog } from './log';
 import { triggerDownloadVlx, takePayloadWarnings, announceProjectIo } from '../utils/vlxFile';
@@ -216,6 +217,7 @@ function newProject(): void {
   // board still need to go.
   sim.setComponents([]);
   sim.setWires([]);
+  usePcbStore.getState().setLayout(null);
 
   // Reset the editor to the default Blink sketch. loadFiles takes
   // a {name, content}[] and rebuilds the file list, picking the

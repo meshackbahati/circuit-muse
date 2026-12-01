@@ -299,7 +299,7 @@ export function generateKicadSchematic(
   return out.join('\n') + '\n';
 }
 
-function partUuid(part: SchPart): string {
+export function partUuid(part: Pick<SchPart, 'ref' | 'sourceId'>): string {
   return uuidFrom(`part:${part.ref}:${part.sourceId}`);
 }
 

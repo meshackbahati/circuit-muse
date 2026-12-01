@@ -15,7 +15,8 @@
  *     "wires": [...],                  // incl. waypoints + colour
  *     "activeBoardId": "..." | null,
  *     "messages": [...],               // optional — project chat history
- *     "uploads": [...]                 // optional — files attached to the chat
+ *     "uploads": [...],                // optional — files attached to the chat
+ *     "pcb": {...}                     // optional — PCB layout (board, placement, traces)
  *   }
  *
  * Every field added after the first release is optional, so files written by
@@ -34,6 +35,8 @@ import { useEditorStore, chipFileGroupId } from '../store/useEditorStore';
 import { useSimulatorStore } from '../store/useSimulatorStore';
 import { useAgentStore } from '../store/useAgentStore';
 import { useUploadsStore, type UploadedFile } from '../store/useUploadsStore';
+import { usePcbStore, normalizePcbLayout } from '../pcb/store';
+import type { PcbLayout } from '../pcb/types';
 
 // Component is private to the simulator store, so derive its shape from there.
 type Component = ReturnType<typeof useSimulatorStore.getState>['components'][number];
@@ -69,6 +72,8 @@ export interface VlxPayload {
   activeBoardId: string | null;
   messages?: Message[];
   uploads?: UploadedFile[];
+  /** PCB designer layout; absent until the PCB view was opened. */
+  pcb?: PcbLayout;
 }
 
 function serialisableBoard(b: BoardInstance): VlxBoard {
@@ -128,6 +133,8 @@ export function buildVlxPayload(
     wires: sim.wires,
     activeBoardId: sim.activeBoardId,
   };
+  const pcb = usePcbStore.getState().layout;
+  if (pcb) payload.pcb = pcb;
   if (opts.includeChat !== false) {
     const messages = useAgentStore.getState().messages;
     const uploads = useUploadsStore.getState().files;
@@ -444,6 +451,11 @@ export function normalizeProjectPayload(
       (u): u is UploadedFile => isPlainObject(u) && typeof u.id === 'string' && typeof u.name === 'string',
     );
   }
+  if (data.pcb !== undefined) {
+    const pcb = normalizePcbLayout(data.pcb);
+    if (pcb) payload.pcb = pcb;
+    else warnings.push('The PCB layout in this file could not be read; it will be laid out again.');
+  }
   if (warnings.length) payloadWarnings.set(payload, warnings);
   return payload;
 }
@@ -570,6 +582,8 @@ function loadPayloadIntoStores(payload: VlxPayload): void {
   // whatever is in the panel rather than silently wiping it.
   if (payload.messages) useAgentStore.getState().setMessages(payload.messages);
   if (payload.uploads) useUploadsStore.getState().setFiles(payload.uploads);
+  // The PCB layout belongs to the project: older files have none.
+  usePcbStore.getState().setLayout(payload.pcb ?? null);
 }
 
 /**

@@ -6,6 +6,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import type { Message } from '../agent/types';
 import type { UploadedFile } from '../store/useUploadsStore';
+import type { PcbLayout } from '../pcb/types';
 
 const DB_NAME = 'circuit-muse-projects';
 const DB_VERSION = 1;
@@ -22,6 +23,8 @@ export interface LocalProject {
   activeBoardId: string | null;
   messages?: Message[];
   uploads?: UploadedFile[];
+  /** PCB designer layout (optional; older projects have none). */
+  pcb?: PcbLayout;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +93,8 @@ export function autoSaveCurrentState(projectId: string, name: string): void {
     const editor = useEditorStore.getState();
     const agent = useAgentStore.getState();
     const uploads = useUploadsStore.getState().files;
+    const { usePcbStore } = await import('../pcb/store');
+    const pcb = usePcbStore.getState().layout ?? undefined;
 
     const fileGroups: Record<string, Array<{ name: string; content: string }>> = {};
     for (const gid of Object.keys(editor.fileGroups)) {
@@ -106,6 +111,7 @@ export function autoSaveCurrentState(projectId: string, name: string): void {
       activeBoardId: sim.activeBoardId,
       messages: agent.messages,
       uploads,
+      pcb,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
@@ -125,6 +131,8 @@ export async function saveCurrentWorkspace(projectId: string, name: string): Pro
   const editor = useEditorStore.getState();
   const agent = useAgentStore.getState();
   const uploads = useUploadsStore.getState().files;
+  const { usePcbStore } = await import('../pcb/store');
+  const pcb = usePcbStore.getState().layout ?? undefined;
   const fileGroups: Record<string, Array<{ name: string; content: string }>> = {};
   for (const gid of Object.keys(editor.fileGroups)) {
     fileGroups[gid] = editor.fileGroups[gid].map(f => ({ name: f.name, content: f.content }));
@@ -140,6 +148,7 @@ export async function saveCurrentWorkspace(projectId: string, name: string): Pro
     activeBoardId: sim.activeBoardId,
     messages: agent.messages,
     uploads,
+    pcb,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
@@ -161,6 +170,8 @@ export async function loadProjectIntoStores(id: string): Promise<LocalProject | 
     wires: project.wires as never[],
     activeBoardId: project.activeBoardId,
   });
+  const { usePcbStore, normalizePcbLayout } = await import('../pcb/store');
+  usePcbStore.getState().setLayout(project.pcb ? normalizePcbLayout(project.pcb) : null);
 
   return project;
 }
