@@ -652,7 +652,7 @@ export const EditorPage: React.FC = () => {
               <circle cx="16" cy="16" r="1.5" />
               <path d="M9.5 8H13l3 3v3.5" />
             </svg>
-            <span>{t('editor.shell.pcb')}</span>
+            <span className="tb-label">{t('editor.shell.pcb')}</span>
           </button>
           {/* ── Hamburger menu + Action buttons ── */}
           <div style={{ display: 'flex', gap: 2, marginLeft: 8, alignItems: 'center', position: 'relative' }}>

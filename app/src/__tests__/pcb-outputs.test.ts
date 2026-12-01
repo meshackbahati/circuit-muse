@@ -14,6 +14,8 @@ import { generateFabFiles, drillHoles } from '../pcb/gerber';
 import { generateKicadPcb } from '../pcb/kicadPcb';
 import { buildPrintHtml } from '../pcb/print';
 import { exampleDesign, parseExcellon, parseGerber, type GerberImage } from './pcb-helpers';
+import { exampleProjects } from '../data/examples';
+import { runDrc } from '../pcb/drc';
 import { parseSExpr } from './schematic-helpers';
 import type { PcbDesign } from '../pcb/types';
 
@@ -152,6 +154,27 @@ describe('print for home etching', () => {
     expect(buildPrintHtml(design, 'b', { layers: ['B'], drillGuide: false, placement: false })).toContain('scale(-1 1)');
     expect(buildPrintHtml(design, 'b', { layers: ['B'], tonerTransfer: true, drillGuide: false, placement: false })).not.toContain('scale(-1 1)');
   });
+});
+
+describe('every example', () => {
+  it('lays out, checks and exports without errors', () => {
+    let boards = 0;
+    for (const ex of exampleProjects) {
+      const { design } = exampleDesign(ex.id);
+      if (!design.parts.length) continue;
+      boards++;
+      const drc = runDrc(design);
+      // Fresh layout: nothing routed yet, so only unrouted (and no shorts).
+      expect(drc.issues.filter((i) => i.kind === 'short'), ex.id).toEqual([]);
+      const files = generateFabFiles(design, ex.id);
+      for (const [name, text] of Object.entries(files)) {
+        if (name.endsWith('.gbr')) expect(parseGerber(text).ended, `${ex.id} ${name}`).toBe(true);
+        else expect(parseExcellon(text).holes.length, `${ex.id} ${name}`).toBeGreaterThan(0);
+      }
+      expect(() => parseSExpr(generateKicadPcb(design, ex.id))).not.toThrow();
+    }
+    expect(boards).toBeGreaterThan(200);
+  }, 300_000);
 });
 
 // ── KiCad ──────────────────────────────────────────────────────────────────

@@ -91,6 +91,12 @@ describe('footprint generator', () => {
     const bat = generateFootprint('Battery:BatteryHolder_MPD_BA9VPC_1xPP3', ['1', '2']);
     expect(bat.pads).toHaveLength(2);
     expect(dist(bat, '1', '2')).toBeCloseTo(5.08);
+    const tb = generateFootprint('TerminalBlock:TerminalBlock_bornier-3_P5.08mm');
+    expect(tb.pads).toHaveLength(3);
+    expect(dist(tb, '1', '3')).toBeCloseTo(10.16);
+    const fuse = generateFootprint('Fuse:Fuseholder_Cylinder-5x20mm_Schurter_0031_8201_Horizontal_Open');
+    expect(fuse.pads).toHaveLength(2);
+    expect(dist(fuse, '1', '2')).toBeGreaterThan(20);
   });
 
   it('Arduino Uno shield headers at real coordinates; Nano as 2x15 DIP', () => {

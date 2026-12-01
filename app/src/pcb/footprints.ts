@@ -331,11 +331,18 @@ function known(full: string): Footprint | null {
     return finish(full, pads, [...rect(-2.21, -6.1, 7.29, 3.4), circle(P, -1.35, 2.2)]);
   }
   if (/^Battery/.test(full) || /^BatteryHolder/.test(name)) return twoPinTerminal(full);
-  if ((m = name.match(/^TerminalBlock.*_1x(\d+)_P([\d.]+)mm/))) {
+  if ((m = name.match(/^TerminalBlock.*?_(?:1x|bornier-)(\d+)_P([\d.]+)mm/))) {
     const n = num(m[1], 2);
     const pitch = num(m[2], 5.08);
     const pads = Array.from({ length: n }, (_, i) => pad(i + 1, i * pitch, 0, i === 0 ? 'rect' : 'circle', 2.4, 2.4, 1.2));
     return finish(full, pads, rect(-2.5, -3.2, (n - 1) * pitch + 2.5, 3.2));
+  }
+  if ((m = name.match(/^Fuseholder_Cylinder-([\d.]+)x([\d.]+)mm/))) {
+    // Open 5x20 mm clip holder: one lead per clip.
+    const len = num(m[2], 20);
+    const pitch = len + 2.6;
+    const pads = [pad(1, 0, 0, 'rect', 2.6, 2.6, 1.3), pad(2, pitch, 0, 'circle', 2.6, 2.6, 1.3)];
+    return finish(full, pads, rect(-2.5, -4.5, pitch + 2.5, 4.5));
   }
   if (/^Arduino_UNO/.test(name)) return arduinoUno(full);
   if (/^Arduino_Nano/.test(name)) return moduleDip(full, 30, 15.24, 18, 43.18);
@@ -384,7 +391,8 @@ export const KNOWN_FAMILIES = [
   'SW_Slide',
   'Potentiometer_*',
   'Battery* (2-pin terminal)',
-  'TerminalBlock_1xN',
+  'TerminalBlock_1xN / bornier-N',
+  'Fuseholder_Cylinder',
   'Arduino_UNO_R3 / Arduino_Nano',
   'RaspberryPi_Pico',
   'Pololu_Breakout',
