@@ -38,6 +38,7 @@ const BOARD_TABS: BoardTab[] = [
   { id: 'stm32-blackpill', label: 'STM32 Black Pill', color: '#ffffff', bg: '#2d3436' },
   { id: 'attiny85', label: 'ATtiny85', color: '#ffffff', bg: '#5d4037' },
   { id: 'multi', label: 'Multi-Board', color: '#ffffff', bg: '#7b2d8b' },
+  { id: 'basic', label: 'Basic circuits', color: '#1a1a1a', bg: '#f2c94c' },
   { id: 'analog', label: 'Analog', color: '#ffffff', bg: '#0ea5a5' },
   { id: 'digital', label: 'Digital', color: '#ffffff', bg: '#6366f1' },
 ];

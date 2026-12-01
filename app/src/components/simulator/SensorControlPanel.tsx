@@ -14,6 +14,7 @@ import {
   type SliderControl,
 } from '../../simulation/sensorControlConfig';
 import { dispatchSensorUpdate, getLastSensorValues } from '../../simulation/SensorUpdateRegistry';
+import { useSimulatorStore } from '../../store/useSimulatorStore';
 import './SensorControlPanel.css';
 
 interface SensorControlPanelProps {
@@ -59,7 +60,15 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
   const [values, setValues] = useState<Record<string, number | boolean>>(() => {
     const cached = getLastSensorValues(componentId);
     if (cached) return { ...(def?.defaultValues ?? {}), ...cached };
-    return def ? { ...def.defaultValues } : {};
+    // Start sliders at the part's current property values (e.g. a power
+    // supply already set to 6 V), falling back to the panel defaults.
+    const fromProps: Record<string, number> = {};
+    const comp = useSimulatorStore.getState().components.find((c) => c.id === componentId);
+    for (const ctrl of def?.controls ?? []) {
+      const v = parseFloat(String(comp?.properties?.[ctrl.key] ?? ''));
+      if (ctrl.type === 'slider' && Number.isFinite(v)) fromProps[ctrl.key] = v;
+    }
+    return { ...(def?.defaultValues ?? {}), ...fromProps };
   });
 
   // Push defaults into simulation on first open for this sensor. Skipped

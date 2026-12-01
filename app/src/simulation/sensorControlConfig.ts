@@ -252,6 +252,25 @@ export const SENSOR_CONTROLS: Record<string, SensorControlDef> = {
   },
 
   // ── NTC Temperature Sensor ────────────────────────────────────────────────
+  // ── Basic circuits kit ───────────────────────────────────────────────────
+  // defaultValues left empty so opening the panel never overwrites the
+  // part's own settings (the sliders start from its properties).
+  'solar-cell': {
+    title: 'Solar Cell',
+    controls: [
+      { type: 'slider', key: 'light', label: 'Light level', min: 0, max: 100, step: 1, unit: '%', defaultValue: 100 },
+    ],
+    defaultValues: {},
+  },
+  'bench-supply': {
+    title: 'DC Power Supply',
+    controls: [
+      { type: 'slider', key: 'voltage', label: 'Voltage', min: 0, max: 30, step: 0.1, unit: 'V', defaultValue: 3, formatValue: oneDecimal },
+      { type: 'slider', key: 'currentLimit', label: 'Current limit', min: 0.01, max: 5, step: 0.01, unit: 'A', defaultValue: 1, formatValue: twoDecimal },
+    ],
+    defaultValues: {},
+  },
+
   'ntc-temperature-sensor': {
     title: 'NTC Temperature Sensor',
     controls: [

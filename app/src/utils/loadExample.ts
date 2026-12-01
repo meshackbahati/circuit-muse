@@ -15,6 +15,7 @@ import { isBoardComponent } from './boardPinMapping';
 import { getInstalledLibraries, installLibrary } from '../services/libraryService';
 import { trackOpenExample } from './analytics';
 import { stripBrandPrefix } from './exampleToBuildNetlistInput';
+import { clearLatches } from '../simulation/spice/basicLatch';
 
 export interface LibraryInstallProgress {
   total: number;
@@ -121,6 +122,8 @@ export async function loadExample(
   // Loading a new example always starts unpaused — otherwise the canvas
   // would open with every LED frozen at the previous example's state.
   useElectricalStore.getState().setPaused(false);
+  // …and with every blown bulb / fuse from the previous circuit repaired.
+  clearLatches();
 
   // Auto-install required libraries
   if (example.libraries && example.libraries.length > 0) {
@@ -245,7 +248,7 @@ export async function loadExample(
     // setComponents/setWires calls below replace components and wires
     // wholesale.
     const filter = (example as { boardFilter?: string }).boardFilter;
-    const isBoardless = filter === 'analog' || filter === 'digital';
+    const isBoardless = filter === 'analog' || filter === 'digital' || filter === 'basic';
 
     boards.forEach((b) => removeBoard(b.id));
 

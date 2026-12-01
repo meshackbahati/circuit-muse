@@ -22,6 +22,7 @@ import { BOARD_SUPPORTS_MICROPYTHON, isPiBoardKind, isStm32BoardKind } from '../
 import { boardGateDecision, proBoardFeatureName, triggerProUpgradePrompt } from '../lib/proBoardGate';
 import { calculatePinPosition } from '../utils/pinPositionCalculator';
 import { useOscilloscopeStore } from './useOscilloscopeStore';
+import { useElectricalStore } from './useElectricalStore';
 import { publishPinTime } from '../simulation/audio/pinTimeBus';
 import { RaspberryPi3Bridge } from '../simulation/RaspberryPi3Bridge';
 import { Esp32Bridge } from '../simulation/Esp32Bridge';
@@ -1212,6 +1213,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       // ── Interconnect: register the board and rebuild routes ──────────
       icBindBoard(id, boardKind);
       icUpdateWires(get().wires);
+      // `paused` is the board-less Run/Stop flag; it must never linger once a
+      // board exists (it gates SPICE → MCU digital inputs).
+      if (useElectricalStore.getState().paused) useElectricalStore.getState().setPaused(false);
       return id;
     },
 
@@ -1266,6 +1270,10 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         const running = nextActive ? nextActive.running : false;
         return { boards, activeBoardId, wires, running };
       });
+      // Deleting the last board leaves a board-less circuit. Start it STOPPED
+      // so the remaining parts stay editable until the user presses Run
+      // (issue #211); loadExample un-pauses board-less examples itself.
+      if (get().boards.length === 0) useElectricalStore.getState().setPaused(true);
       // Clean up file group in editor store
       if (board) {
         useEditorStore.getState().deleteFileGroup(board.activeFileGroupId);

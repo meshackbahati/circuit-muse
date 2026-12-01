@@ -249,7 +249,8 @@
         "source",
         "9v",
         "power",
-        "analog"
+        "analog",
+        "basic circuits"
       ],
       "properties": [],
       "defaultValues": {},
@@ -267,7 +268,8 @@
         "source",
         "aa",
         "1.5v",
-        "analog"
+        "analog",
+        "basic circuits"
       ],
       "properties": [],
       "defaultValues": {},
@@ -322,7 +324,8 @@
         "coin",
         "cr2032",
         "3v",
-        "analog"
+        "analog",
+        "basic circuits"
       ],
       "properties": [],
       "defaultValues": {},
@@ -1865,7 +1868,8 @@
         "slide-switch",
         "slide switch",
         "slide",
-        "switch"
+        "switch",
+        "basic circuits"
       ]
     },
     {
@@ -4368,6 +4372,928 @@
         "motion",
         "sensor"
       ]
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"22\" width=\"44\" height=\"20\" rx=\"3\" fill=\"#2b6cb0\" stroke=\"#333\"/><rect x=\"52\" y=\"27\" width=\"5\" height=\"10\" fill=\"#999\" stroke=\"#333\"/><text x=\"30\" y=\"36\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#fff\">AA</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "aa",
+        "1.5v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "1.5",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "0.1",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "1.5",
+        "internalResistance": "0.1"
+      },
+      "pinCount": 2,
+      "id": "cell-aa",
+      "tagName": "circuit-muse-cell-aa",
+      "name": "AA Cell (1.5 V)",
+      "category": "basic",
+      "description": "Single 1.5 V AA cell, internal resistance 0.1 Ω. Wire several in series for more voltage."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"24\" width=\"44\" height=\"16\" rx=\"3\" fill=\"#6b46c1\" stroke=\"#333\"/><rect x=\"52\" y=\"28\" width=\"5\" height=\"8\" fill=\"#999\" stroke=\"#333\"/><text x=\"30\" y=\"36\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#fff\">AAA</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "aaa",
+        "1.5v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "1.5",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "0.15",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "1.5",
+        "internalResistance": "0.15"
+      },
+      "pinCount": 2,
+      "id": "cell-aaa",
+      "tagName": "circuit-muse-cell-aaa",
+      "name": "AAA Cell (1.5 V)",
+      "category": "basic",
+      "description": "Single 1.5 V AAA cell, internal resistance 0.15 Ω."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"19\" width=\"44\" height=\"26\" rx=\"3\" fill=\"#c05621\" stroke=\"#333\"/><rect x=\"52\" y=\"25.5\" width=\"5\" height=\"13\" fill=\"#999\" stroke=\"#333\"/><text x=\"30\" y=\"36\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#fff\">C</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "c",
+        "1.5v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "1.5",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "0.08",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "1.5",
+        "internalResistance": "0.08"
+      },
+      "pinCount": 2,
+      "id": "cell-c",
+      "tagName": "circuit-muse-cell-c",
+      "name": "C Cell (1.5 V)",
+      "category": "basic",
+      "description": "Single 1.5 V C cell, internal resistance 0.08 Ω."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"17\" width=\"44\" height=\"30\" rx=\"3\" fill=\"#2f855a\" stroke=\"#333\"/><rect x=\"52\" y=\"24.5\" width=\"5\" height=\"15\" fill=\"#999\" stroke=\"#333\"/><text x=\"30\" y=\"36\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#fff\">D</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "d",
+        "1.5v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "1.5",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "0.05",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "1.5",
+        "internalResistance": "0.05"
+      },
+      "pinCount": 2,
+      "id": "cell-d",
+      "tagName": "circuit-muse-cell-d",
+      "name": "D Cell (1.5 V)",
+      "category": "basic",
+      "description": "Large 1.5 V D cell, internal resistance 0.05 Ω."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"22\" width=\"44\" height=\"20\" rx=\"3\" fill=\"#38a169\" stroke=\"#333\"/><rect x=\"52\" y=\"27\" width=\"5\" height=\"10\" fill=\"#999\" stroke=\"#333\"/><text x=\"30\" y=\"36\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#fff\">1.2V</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "nimh",
+        "rechargeable",
+        "1.2v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "1.2",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "0.05",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "1.2",
+        "internalResistance": "0.05"
+      },
+      "pinCount": 2,
+      "id": "cell-nimh",
+      "tagName": "circuit-muse-cell-nimh",
+      "name": "NiMH Rechargeable Cell (1.2 V)",
+      "category": "basic",
+      "description": "AA-size nickel-metal-hydride rechargeable cell, 1.2 V, 0.05 Ω."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"32\" cy=\"32\" r=\"20\" fill=\"#c0c0c0\" stroke=\"#555\" stroke-width=\"2\"/><text x=\"32\" y=\"36\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#333\">CR2032</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "coin",
+        "cr2032",
+        "button",
+        "3v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "3",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "15",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "3",
+        "internalResistance": "15"
+      },
+      "pinCount": 2,
+      "id": "cell-cr2032",
+      "tagName": "circuit-muse-cell-cr2032",
+      "name": "Coin Cell CR2032 (3 V)",
+      "category": "basic",
+      "description": "3 V lithium coin cell. Its high internal resistance (about 15 Ω) means it cannot deliver much current."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"21\" width=\"44\" height=\"22\" rx=\"3\" fill=\"#1a202c\" stroke=\"#333\"/><rect x=\"52\" y=\"26.5\" width=\"5\" height=\"11\" fill=\"#999\" stroke=\"#333\"/><text x=\"30\" y=\"36\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#fff\">3.7V</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "li-ion",
+        "lithium",
+        "18650",
+        "rechargeable",
+        "3.7v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "3.7",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "0.05",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "3.7",
+        "internalResistance": "0.05"
+      },
+      "pinCount": 2,
+      "id": "cell-18650",
+      "tagName": "circuit-muse-cell-18650",
+      "name": "Li-ion Cell 18650 (3.7 V)",
+      "category": "basic",
+      "description": "Rechargeable lithium-ion 18650 cell, 3.7 V, 0.05 Ω."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"6\" y=\"14\" width=\"52\" height=\"36\" rx=\"3\" fill=\"#222\"/><rect x=\"11\" y=\"18\" width=\"12\" height=\"28\" rx=\"2\" fill=\"#2b6cb0\"/><rect x=\"26\" y=\"18\" width=\"12\" height=\"28\" rx=\"2\" fill=\"#2b6cb0\"/><rect x=\"41\" y=\"18\" width=\"12\" height=\"28\" rx=\"2\" fill=\"#2b6cb0\"/></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "holder",
+        "pack",
+        "series",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "cells",
+          "type": "string",
+          "defaultValue": "2",
+          "control": "select",
+          "options": [
+            "2",
+            "3",
+            "4"
+          ],
+          "description": "Number of AA cells"
+        }
+      ],
+      "defaultValues": {
+        "cells": "2"
+      },
+      "pinCount": 2,
+      "id": "cell-pack",
+      "tagName": "circuit-muse-cell-pack",
+      "name": "Battery Pack (cells in holder)",
+      "category": "basic",
+      "description": "Holder with 2, 3 or 4 AA cells in series (3 V, 4.5 V, 6 V)."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"18\" width=\"48\" height=\"36\" rx=\"3\" fill=\"#333\"/><rect x=\"14\" y=\"12\" width=\"8\" height=\"6\" fill=\"#222\"/><rect x=\"42\" y=\"12\" width=\"8\" height=\"6\" fill=\"#b71c1c\"/><text x=\"32\" y=\"40\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#fff\">Pb</text></svg>",
+      "tags": [
+        "cell",
+        "battery",
+        "source",
+        "power",
+        "dc",
+        "lead-acid",
+        "accumulator",
+        "car",
+        "6v",
+        "12v",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "string",
+          "defaultValue": "6",
+          "control": "select",
+          "options": [
+            "6",
+            "12"
+          ],
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "internalResistance",
+          "type": "number",
+          "defaultValue": "0.02",
+          "control": "text",
+          "description": "Internal resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "6",
+        "internalResistance": "0.02"
+      },
+      "pinCount": 2,
+      "id": "lead-acid-battery",
+      "tagName": "circuit-muse-lead-acid-battery",
+      "name": "Lead-Acid Battery (6 V / 12 V)",
+      "category": "basic",
+      "description": "Rechargeable lead-acid battery with very low internal resistance (0.02 Ω), like a car or UPS battery."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"6\" y=\"12\" width=\"52\" height=\"40\" rx=\"4\" fill=\"#263238\"/><rect x=\"11\" y=\"17\" width=\"42\" height=\"14\" rx=\"2\" fill=\"#0b3d1a\"/><text x=\"32\" y=\"28\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"9\" fill=\"#5af55a\">3.00V</text><circle cx=\"22\" cy=\"43\" r=\"4\" fill=\"#d32f2f\"/><circle cx=\"42\" cy=\"43\" r=\"4\" fill=\"#111\" stroke=\"#777\"/></svg>",
+      "tags": [
+        "power supply",
+        "psu",
+        "bench",
+        "source",
+        "dc",
+        "adjustable",
+        "current limit",
+        "battery",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "voltage",
+          "type": "number",
+          "defaultValue": "3",
+          "control": "text",
+          "description": "Voltage (V)"
+        },
+        {
+          "name": "currentLimit",
+          "type": "number",
+          "defaultValue": "1",
+          "control": "text",
+          "description": "Current limit (A)"
+        }
+      ],
+      "defaultValues": {
+        "voltage": "3",
+        "currentLimit": "1"
+      },
+      "pinCount": 2,
+      "id": "bench-supply",
+      "tagName": "circuit-muse-bench-supply",
+      "name": "DC Power Supply (adjustable)",
+      "category": "basic",
+      "description": "Bench power supply with adjustable voltage and a real current limit: above the limit it switches to constant-current mode."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"14\" width=\"48\" height=\"36\" rx=\"2\" fill=\"#1e3a8a\" stroke=\"#94a3b8\"/><path d=\"M8 26h48M8 38h48M24 14v36M40 14v36\" stroke=\"#93c5fd\" stroke-width=\"1\"/></svg>",
+      "tags": [
+        "solar",
+        "photovoltaic",
+        "pv",
+        "panel",
+        "cell",
+        "source",
+        "light",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "light",
+          "type": "number",
+          "defaultValue": "100",
+          "control": "text",
+          "description": "Light level (%)"
+        }
+      ],
+      "defaultValues": {
+        "light": "100"
+      },
+      "pinCount": 2,
+      "id": "solar-cell",
+      "tagName": "circuit-muse-solar-cell",
+      "name": "Solar Cell (small panel)",
+      "category": "basic",
+      "description": "Small solar panel (about 2 V, 0.3 A in full light). Its voltage and current fall as the light level drops."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"32\" cy=\"26\" r=\"16\" fill=\"#fff6c8\" stroke=\"#888\"/><path d=\"M26 30 q3 -8 6 0 q3 -8 6 0\" fill=\"none\" stroke=\"#c77700\" stroke-width=\"1.5\"/><rect x=\"24\" y=\"42\" width=\"16\" height=\"12\" fill=\"#b0b0b0\" stroke=\"#666\"/></svg>",
+      "tags": [
+        "bulb",
+        "lamp",
+        "light",
+        "filament",
+        "incandescent",
+        "load",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "ratedVoltage",
+          "type": "string",
+          "defaultValue": "2.5",
+          "control": "select",
+          "options": [
+            "1.5",
+            "2.5",
+            "3.5",
+            "6",
+            "12"
+          ],
+          "description": "Rated voltage (V)"
+        },
+        {
+          "name": "ratedPower",
+          "type": "string",
+          "defaultValue": "auto",
+          "control": "select",
+          "options": [
+            "auto",
+            "0.1",
+            "0.2",
+            "0.3",
+            "0.5",
+            "0.7",
+            "1",
+            "2",
+            "3",
+            "5"
+          ],
+          "description": "Rated power (W)"
+        }
+      ],
+      "defaultValues": {
+        "ratedVoltage": "2.5",
+        "ratedPower": "auto"
+      },
+      "pinCount": 2,
+      "id": "bulb",
+      "tagName": "circuit-muse-bulb",
+      "name": "Bulb (filament lamp)",
+      "category": "basic",
+      "description": "Incandescent bulb in a holder. Brightness follows the power it gets; it burns out above about 1.6× its rated power. Ratings 1.5 V to 12 V."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"32\" cy=\"26\" r=\"16\" fill=\"#fff6c8\" stroke=\"#888\"/><path d=\"M26 30 q3 -8 6 0 q3 -8 6 0\" fill=\"none\" stroke=\"#c77700\" stroke-width=\"1.5\"/><rect x=\"24\" y=\"42\" width=\"16\" height=\"12\" fill=\"#b0b0b0\" stroke=\"#666\"/></svg>",
+      "tags": [
+        "bulb",
+        "lamp",
+        "torch",
+        "flashlight",
+        "light",
+        "load",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "ratedVoltage",
+          "type": "string",
+          "defaultValue": "2.5",
+          "control": "select",
+          "options": [
+            "1.5",
+            "2.5",
+            "3.5",
+            "6",
+            "12"
+          ],
+          "description": "Rated voltage (V)"
+        },
+        {
+          "name": "ratedPower",
+          "type": "string",
+          "defaultValue": "0.3",
+          "control": "select",
+          "options": [
+            "auto",
+            "0.1",
+            "0.2",
+            "0.3",
+            "0.5",
+            "0.7",
+            "1",
+            "2",
+            "3",
+            "5"
+          ],
+          "description": "Rated power (W)"
+        }
+      ],
+      "defaultValues": {
+        "ratedVoltage": "2.5",
+        "ratedPower": "0.3"
+      },
+      "pinCount": 2,
+      "id": "bulb-torch",
+      "tagName": "circuit-muse-bulb-torch",
+      "name": "Torch Bulb (2.5 V 0.3 W)",
+      "category": "basic",
+      "description": "Small torch (flashlight) bulb, 2.5 V 0.3 W."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"10\" y=\"18\" width=\"36\" height=\"28\" rx=\"6\" fill=\"#9e9e9e\" stroke=\"#555\"/><rect x=\"46\" y=\"29\" width=\"10\" height=\"6\" fill=\"#777\"/><circle cx=\"28\" cy=\"32\" r=\"8\" fill=\"#eee\" stroke=\"#555\"/></svg>",
+      "tags": [
+        "motor",
+        "dc motor",
+        "spin",
+        "load",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "ratedVoltage",
+          "type": "number",
+          "defaultValue": "3",
+          "control": "text",
+          "description": "Rated voltage (V)"
+        },
+        {
+          "name": "resistance",
+          "type": "number",
+          "defaultValue": "10",
+          "control": "text",
+          "description": "Resistance (Ω)"
+        }
+      ],
+      "defaultValues": {
+        "ratedVoltage": "3",
+        "resistance": "10"
+      },
+      "pinCount": 2,
+      "id": "dc-motor",
+      "tagName": "circuit-muse-dc-motor",
+      "name": "DC Motor (small)",
+      "category": "basic",
+      "description": "Small hobby DC motor. Draws current, spins faster with more voltage and reverses when the polarity is swapped."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"32\" cy=\"32\" r=\"18\" fill=\"#111\"/><circle cx=\"32\" cy=\"32\" r=\"4\" fill=\"#444\"/><text x=\"12\" y=\"16\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#d32f2f\">+</text></svg>",
+      "tags": [
+        "buzzer",
+        "beeper",
+        "sound",
+        "bell",
+        "doorbell",
+        "load",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [],
+      "defaultValues": {},
+      "pinCount": 2,
+      "id": "buzzer-dc",
+      "tagName": "circuit-muse-buzzer-dc",
+      "name": "Buzzer (DC, active)",
+      "category": "basic",
+      "description": "Active DC buzzer: sounds when about 1 V or more is applied the right way round."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><path d=\"M8 32 h8 l3 -8 l6 16 l6 -16 l6 16 l6 -16 l3 8 h8\" fill=\"none\" stroke=\"#b45309\" stroke-width=\"3\"/></svg>",
+      "tags": [
+        "heater",
+        "resistance wire",
+        "nichrome",
+        "element",
+        "resistor",
+        "load",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "resistance",
+          "type": "number",
+          "defaultValue": "5",
+          "control": "text",
+          "description": "Resistance (Ω)"
+        },
+        {
+          "name": "ratedPower",
+          "type": "number",
+          "defaultValue": "2",
+          "control": "text",
+          "description": "Rated power (W)"
+        }
+      ],
+      "defaultValues": {
+        "resistance": "5",
+        "ratedPower": "2"
+      },
+      "pinCount": 2,
+      "id": "heater",
+      "tagName": "circuit-muse-heater",
+      "name": "Heater / Resistance Wire",
+      "category": "basic",
+      "description": "Coil of resistance wire (nichrome). Glows red when the power is near its rating."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"14\" cy=\"40\" r=\"4\" fill=\"#333\"/><circle cx=\"50\" cy=\"40\" r=\"4\" fill=\"#333\"/><line x1=\"14\" y1=\"40\" x2=\"46\" y2=\"24\" stroke=\"#333\" stroke-width=\"3\"/><text x=\"32\" y=\"58\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8\" fill=\"#333\">SPST</text></svg>",
+      "tags": [
+        "switch",
+        "spst",
+        "toggle",
+        "on off",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "value",
+          "type": "string",
+          "defaultValue": "0",
+          "control": "select",
+          "options": [
+            "0",
+            "1"
+          ],
+          "description": "Closed (1) / open (0)"
+        }
+      ],
+      "defaultValues": {
+        "value": "0"
+      },
+      "pinCount": 2,
+      "id": "switch-spst",
+      "tagName": "circuit-muse-switch-spst",
+      "name": "Switch (on/off toggle)",
+      "category": "basic",
+      "description": "Single-pole single-throw (SPST) toggle switch. Click it while running to switch on and off."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"14\" cy=\"40\" r=\"4\" fill=\"#333\"/><circle cx=\"50\" cy=\"40\" r=\"4\" fill=\"#333\"/><line x1=\"14\" y1=\"40\" x2=\"46\" y2=\"24\" stroke=\"#333\" stroke-width=\"3\"/><text x=\"32\" y=\"58\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8\" fill=\"#333\">KNIFE</text></svg>",
+      "tags": [
+        "switch",
+        "knife",
+        "spst",
+        "on off",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "value",
+          "type": "string",
+          "defaultValue": "0",
+          "control": "select",
+          "options": [
+            "0",
+            "1"
+          ],
+          "description": "Closed (1) / open (0)"
+        }
+      ],
+      "defaultValues": {
+        "value": "0"
+      },
+      "pinCount": 2,
+      "id": "switch-knife",
+      "tagName": "circuit-muse-switch-knife",
+      "name": "Knife Switch",
+      "category": "basic",
+      "description": "Classic school knife switch (SPST). Click it while running to close or open it."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"14\" cy=\"40\" r=\"4\" fill=\"#333\"/><circle cx=\"50\" cy=\"40\" r=\"4\" fill=\"#333\"/><line x1=\"14\" y1=\"40\" x2=\"46\" y2=\"24\" stroke=\"#333\" stroke-width=\"3\"/><text x=\"32\" y=\"58\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8\" fill=\"#333\">PTM</text></svg>",
+      "tags": [
+        "switch",
+        "button",
+        "push",
+        "push-to-make",
+        "momentary",
+        "normally open",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [],
+      "defaultValues": {},
+      "pinCount": 2,
+      "id": "push-make",
+      "tagName": "circuit-muse-push-make",
+      "name": "Push Button (push-to-make)",
+      "category": "basic",
+      "description": "Momentary push switch that conducts only while held down (like a doorbell)."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"14\" cy=\"40\" r=\"4\" fill=\"#333\"/><circle cx=\"50\" cy=\"40\" r=\"4\" fill=\"#333\"/><line x1=\"14\" y1=\"40\" x2=\"46\" y2=\"24\" stroke=\"#333\" stroke-width=\"3\"/><text x=\"32\" y=\"58\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8\" fill=\"#333\">PTB</text></svg>",
+      "tags": [
+        "switch",
+        "button",
+        "push",
+        "push-to-break",
+        "momentary",
+        "normally closed",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [],
+      "defaultValues": {},
+      "pinCount": 2,
+      "id": "push-break",
+      "tagName": "circuit-muse-push-break",
+      "name": "Push Button (push-to-break)",
+      "category": "basic",
+      "description": "Momentary push switch that conducts until it is pressed (normally closed)."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><circle cx=\"14\" cy=\"40\" r=\"4\" fill=\"#333\"/><circle cx=\"50\" cy=\"40\" r=\"4\" fill=\"#333\"/><line x1=\"14\" y1=\"40\" x2=\"46\" y2=\"24\" stroke=\"#333\" stroke-width=\"3\"/><text x=\"32\" y=\"58\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8\" fill=\"#333\">SPDT</text></svg>",
+      "tags": [
+        "switch",
+        "spdt",
+        "two-way",
+        "staircase",
+        "changeover",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "value",
+          "type": "string",
+          "defaultValue": "0",
+          "control": "select",
+          "options": [
+            "0",
+            "1"
+          ],
+          "description": "Position (0 = A, 1 = B)"
+        }
+      ],
+      "defaultValues": {
+        "value": "0"
+      },
+      "pinCount": 3,
+      "id": "switch-spdt",
+      "tagName": "circuit-muse-switch-spdt",
+      "name": "Two-Way Switch (SPDT)",
+      "category": "basic",
+      "description": "Single-pole double-throw switch: COM connects to A or to B. Two of them make a staircase light circuit."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"10\" y=\"24\" width=\"44\" height=\"16\" rx=\"8\" fill=\"#e3f2fd\" stroke=\"#555\"/><rect x=\"6\" y=\"24\" width=\"8\" height=\"16\" fill=\"#bbb\"/><rect x=\"50\" y=\"24\" width=\"8\" height=\"16\" fill=\"#bbb\"/><line x1=\"14\" y1=\"32\" x2=\"50\" y2=\"32\" stroke=\"#666\" stroke-width=\"1.5\"/></svg>",
+      "tags": [
+        "fuse",
+        "protection",
+        "safety",
+        "overcurrent",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "rating",
+          "type": "string",
+          "defaultValue": "1",
+          "control": "select",
+          "options": [
+            "0.1",
+            "0.25",
+            "0.5",
+            "1",
+            "2",
+            "3",
+            "5"
+          ],
+          "description": "Rating (A)"
+        }
+      ],
+      "defaultValues": {
+        "rating": "1"
+      },
+      "pinCount": 2,
+      "id": "fuse",
+      "tagName": "circuit-muse-fuse",
+      "name": "Fuse",
+      "category": "basic",
+      "description": "Cartridge fuse. Blows (opens the circuit) when the current goes above its rating; Stop and Run again to replace it."
+    },
+    {
+      "thumbnail": "<svg width=\"64\" height=\"64\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"64\" height=\"64\" rx=\"6\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"30\" width=\"48\" height=\"12\" rx=\"6\" fill=\"#d7ccc8\" stroke=\"#555\"/><path d=\"M12 36 h40\" stroke=\"#8d6e63\" stroke-width=\"5\" stroke-dasharray=\"2 2\"/><rect x=\"28\" y=\"18\" width=\"8\" height=\"14\" fill=\"#333\"/></svg>",
+      "tags": [
+        "rheostat",
+        "variable resistor",
+        "resistor",
+        "dimmer",
+        "slider",
+        "potentiometer",
+        "basic circuits",
+        "basic",
+        "physics",
+        "school"
+      ],
+      "properties": [
+        {
+          "name": "resistance",
+          "type": "number",
+          "defaultValue": "50",
+          "control": "text",
+          "description": "Total resistance (Ω)"
+        },
+        {
+          "name": "position",
+          "type": "number",
+          "defaultValue": "50",
+          "control": "text",
+          "description": "Slider position (%)"
+        }
+      ],
+      "defaultValues": {
+        "resistance": "50",
+        "position": "50"
+      },
+      "pinCount": 3,
+      "id": "rheostat",
+      "tagName": "circuit-muse-rheostat",
+      "name": "Rheostat (variable resistor)",
+      "category": "basic",
+      "description": "Slide rheostat: use one end (A or B) and the slider (W) as a variable resistor. Click it while running to move the slider."
     }
   ]
 }

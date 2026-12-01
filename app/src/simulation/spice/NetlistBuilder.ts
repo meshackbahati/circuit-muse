@@ -16,6 +16,7 @@
  */
 import { UnionFind } from './unionFind';
 import { componentToSpice } from './componentToSpice';
+import { isGroundableSource } from './basicCircuitModel';
 import type { BuildNetlistInput, WireForSpice } from './types';
 
 export const GROUND_PIN_RE = /^(gnd|vss|vee|ground|gnd\.\d+)$/i;
@@ -119,6 +120,9 @@ export function buildNetlist(input: BuildNetlistInput): BuildNetlistResult {
       }
     }
   }
+
+  // ── 2.5 Board-less ground reference (see groundBoardlessSources) ─────────
+  if (boards.length === 0) groundBoardlessSources(uf, components, wires);
 
   // ── 3. Auto-name remaining nets deterministically ────────────────────────
   const netNames = assignDeterministicNetNames(uf);
@@ -262,6 +266,40 @@ export function buildNetlist(input: BuildNetlistInput): BuildNetlistResult {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
+
+/**
+ * A circuit powered only by cells / batteries / a bench supply has no
+ * ground. In each separate circuit ("island") without one, reference the
+ * first kit source's negative terminal, so node voltages read like a school
+ * voltmeter (0 V at battery −) instead of floating ±.
+ */
+function groundBoardlessSources(
+  uf: UnionFind,
+  components: BuildNetlistInput['components'],
+  wires: WireForSpice[],
+): void {
+  const key = (c: string, p: string) => `${c}:${p}`;
+  // Islands = wires + "every pin of a part connects to its other pins".
+  const islands = new UnionFind();
+  for (const w of wires) {
+    islands.union(key(w.start.componentId, w.start.pinName), key(w.end.componentId, w.end.pinName));
+  }
+  for (const c of components) {
+    const pins = pinsReferencedByWires(c.id, wires);
+    for (let i = 1; i < pins.length; i++) islands.union(key(c.id, pins[0]), key(c.id, pins[i]));
+  }
+  const grounded = new Set<string>();
+  for (const [k, rep] of uf.entries()) if (rep === '0') grounded.add(islands.find(k));
+  for (const c of components) {
+    if (!isGroundableSource(c.metadataId)) continue;
+    const neg = uf.has(key(c.id, '−')) ? '−' : uf.has(key(c.id, '-')) ? '-' : null;
+    if (!neg) continue;
+    const island = islands.find(key(c.id, neg));
+    if (grounded.has(island)) continue;
+    uf.setCanonical(key(c.id, neg), '0');
+    grounded.add(island);
+  }
+}
 
 function pinsReferencedByWires(componentId: string, wires: WireForSpice[]): string[] {
   const pins = new Set<string>();
@@ -413,6 +451,8 @@ export function buildWireNetMap(
       else if (VCC_PIN_RE.test(pName)) uf.setCanonical(pin(comp.id, pName), 'vcc_rail');
     }
   }
+
+  if (boards.length === 0) groundBoardlessSources(uf, components, wires);
 
   const netNames = assignDeterministicNetNames(uf);
   const result = new Map<string, string>();
