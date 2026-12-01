@@ -1118,6 +1118,184 @@ export function sourceSymbol(kind: 'dc' | 'sine'): SymbolDef {
   });
 }
 
+// ── Basic circuits kit (school physics parts) ─────────────────────────────
+//
+// Shapes and pin numbers copied from the KiCad standard library (v5 .lib
+// coordinates in mils × 0.0254).
+
+const SIDE_REF: FieldPos = { x: 3.81, y: 1.27, angle: 0, justify: 'left' };
+const SIDE_VAL: FieldPos = { x: 3.81, y: -1.27, angle: 0, justify: 'left' };
+
+/** Device:Lamp — pin 1 bottom, pin 2 top (unpolarised filament). */
+export function lampSymbol(): SymbolDef {
+  return def({
+    libId: 'Device:Lamp',
+    refPrefix: 'LA',
+    description: 'Lamp (filament bulb)',
+    shapes: [
+      { kind: 'circle', cx: 0, cy: 0, r: 2.54, width: 0.254, fill: 'background' },
+      { kind: 'poly', pts: [[-1.778, 1.778], [1.778, -1.778]], width: 0 },
+      { kind: 'poly', pts: [[1.778, 1.778], [-1.778, -1.778]], width: 0 },
+    ],
+    pins: [
+      { number: '1', name: '~', x: 0, y: -5.08, angle: 90, length: 2.54, type: 'passive' },
+      { number: '2', name: '~', x: 0, y: 5.08, angle: 270, length: 2.54, type: 'passive' },
+    ],
+    showPinNames: false,
+    showPinNumbers: false,
+    pinNameOffset: 1.27,
+    refField: SIDE_REF,
+    valueField: SIDE_VAL,
+  });
+}
+
+/** Single-cell plates (long + plate on top) and the + mark. */
+function cellPlates(): SymShape[] {
+  return [
+    { kind: 'rect', x1: -2.286, y1: 1.778, x2: 2.286, y2: 1.524, fill: 'outline', width: 0 },
+    { kind: 'rect', x1: -1.524, y1: 1.194, x2: 1.524, y2: 0.686, fill: 'outline', width: 0 },
+    { kind: 'poly', pts: [[0, 0.762], [0, 0]], width: 0 },
+    { kind: 'poly', pts: [[0, 1.778], [0, 2.54]], width: 0 },
+    { kind: 'poly', pts: [[0.508, 3.429], [1.524, 3.429]], width: 0.254 },
+    { kind: 'poly', pts: [[1.016, 3.937], [1.016, 2.921]], width: 0.254 },
+  ];
+}
+
+const CELL_PINS: SymPin[] = [
+  { number: '1', name: '+', x: 0, y: 5.08, angle: 270, length: 2.54, type: 'passive' },
+  { number: '2', name: '-', x: 0, y: -2.54, angle: 90, length: 2.54, type: 'passive' },
+];
+
+/** Device:Battery_Cell — pin 1 = +, pin 2 = −. */
+export function batteryCellSymbol(): SymbolDef {
+  return def({
+    libId: 'Device:Battery_Cell',
+    refPrefix: 'BT',
+    description: 'Single-cell battery',
+    shapes: cellPlates(),
+    pins: CELL_PINS,
+    showPinNames: false,
+    showPinNumbers: false,
+    pinNameOffset: 0,
+    refField: { x: 2.54, y: 2.54, angle: 0, justify: 'left' },
+    valueField: { x: 2.54, y: 0, angle: 0, justify: 'left' },
+  });
+}
+
+/** Device:Solar_Cell — a cell with two light arrows; pin 1 = +, pin 2 = −. */
+export function solarCellSymbol(): SymbolDef {
+  return def({
+    libId: 'Device:Solar_Cell',
+    refPrefix: 'SC',
+    description: 'Solar cell',
+    shapes: [
+      ...cellPlates(),
+      { kind: 'poly', pts: [[-2.032, 2.286], [-3.556, 3.81]], width: 0 },
+      { kind: 'poly', pts: [[-0.762, 2.794], [-2.286, 4.318]], width: 0 },
+      { kind: 'poly', pts: [[-2.032, 3.048], [-2.032, 2.286], [-2.794, 2.286]], width: 0 },
+      { kind: 'poly', pts: [[-0.762, 3.556], [-0.762, 2.794], [-1.524, 2.794]], width: 0 },
+    ],
+    pins: CELL_PINS,
+    showPinNames: false,
+    showPinNumbers: false,
+    pinNameOffset: 0,
+    refField: { x: 2.54, y: 2.54, angle: 0, justify: 'left' },
+    valueField: { x: 2.54, y: 0, angle: 0, justify: 'left' },
+  });
+}
+
+/** Device:Fuse — vertical, pin 1 top. */
+export function fuseSymbol(): SymbolDef {
+  return def({
+    libId: 'Device:Fuse',
+    refPrefix: 'F',
+    description: 'Fuse',
+    shapes: [
+      { kind: 'rect', x1: -0.762, y1: -2.54, x2: 0.762, y2: 2.54, width: 0.254 },
+      { kind: 'poly', pts: [[0, 2.54], [0, -2.54]], width: 0 },
+    ],
+    pins: vertPins(1.27),
+    showPinNames: false,
+    showPinNumbers: false,
+    pinNameOffset: 0,
+    refField: VERT_REF,
+    valueField: VERT_VAL,
+  });
+}
+
+/** Motor:Motor_DC — pin 1 = + (top), pin 2 = − (bottom). */
+export function motorDcSymbol(): SymbolDef {
+  return def({
+    libId: 'Motor:Motor_DC',
+    refPrefix: 'M',
+    description: 'DC motor',
+    shapes: [
+      { kind: 'circle', cx: 0, cy: -1.524, r: 3.2512, width: 0.254, fill: 'background' },
+      { kind: 'poly', pts: [[0, 2.54], [0, 1.7272]], width: 0 },
+      { kind: 'poly', pts: [[0, -5.08], [0, -4.7752]], width: 0 },
+      // "M" drawn as a polyline.
+      { kind: 'poly', pts: [[-1.27, -2.794], [-1.27, -0.254], [0, -1.524], [1.27, -0.254], [1.27, -2.794]], width: 0.254 },
+      { kind: 'poly', pts: [[0.762, 3.302], [1.778, 3.302]], width: 0.254 },
+      { kind: 'poly', pts: [[1.27, 3.81], [1.27, 2.794]], width: 0.254 },
+    ],
+    pins: [
+      { number: '1', name: '+', x: 0, y: 5.08, angle: 270, length: 2.54, type: 'passive' },
+      { number: '2', name: '-', x: 0, y: -7.62, angle: 90, length: 2.54, type: 'passive' },
+    ],
+    showPinNames: false,
+    showPinNumbers: false,
+    pinNameOffset: 0,
+    refField: { x: 5.08, y: 0, angle: 0, justify: 'left' },
+    valueField: { x: 5.08, y: -2.54, angle: 0, justify: 'left' },
+  });
+}
+
+const SW_PINS: SymPin[] = [
+  { number: '1', name: 'A', x: -5.08, y: 0, angle: 0, length: 2.54, type: 'passive' },
+  { number: '2', name: 'B', x: 5.08, y: 0, angle: 180, length: 2.54, type: 'passive' },
+];
+
+/** Switch:SW_SPST — toggle / knife switch. */
+export function spstSymbol(): SymbolDef {
+  return def({
+    libId: 'Switch:SW_SPST',
+    refPrefix: 'SW',
+    description: 'Single pole single throw (SPST) switch',
+    shapes: [
+      { kind: 'circle', cx: -2.032, cy: 0, r: 0.508, width: 0 },
+      { kind: 'circle', cx: 2.032, cy: 0, r: 0.508, width: 0 },
+      { kind: 'poly', pts: [[-1.524, 0.254], [1.524, 1.778]], width: 0 },
+    ],
+    pins: SW_PINS,
+    showPinNames: false,
+    showPinNumbers: false,
+    pinNameOffset: 0,
+    refField: { x: 0, y: 3.175, angle: 0 },
+    valueField: { x: 0, y: -2.54, angle: 0 },
+  });
+}
+
+/** Switch:SW_Push_Open — push button, normally closed (push to break). */
+export function pushOpenSymbol(): SymbolDef {
+  return def({
+    libId: 'Switch:SW_Push_Open',
+    refPrefix: 'SW',
+    description: 'Push button switch, normally closed (push to break)',
+    shapes: [
+      { kind: 'circle', cx: -2.032, cy: 0, r: 0.508, width: 0 },
+      { kind: 'circle', cx: 2.032, cy: 0, r: 0.508, width: 0 },
+      { kind: 'poly', pts: [[-2.54, -0.635], [2.54, -0.635]], width: 0 },
+      { kind: 'poly', pts: [[0, -0.635], [0, 1.27]], width: 0 },
+    ],
+    pins: SW_PINS,
+    showPinNames: false,
+    showPinNumbers: false,
+    pinNameOffset: 1.016,
+    refField: { x: 0, y: 2.54, angle: 0 },
+    valueField: { x: 0, y: -2.54, angle: 0 },
+  });
+}
+
 // ── Generic box (boards, modules, unknown parts) ──────────────────────────
 
 export interface BoxPinSpec {
