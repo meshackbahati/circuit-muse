@@ -545,7 +545,7 @@ function fritzingSketch(): string {
       <property name="color" value="Red (633nm)"/>
       <title>LED1</title>
       <views><breadboardView layer="breadboard"><geometry z="3" x="600" y="100"/>
-        <connectors>${conn('connector1', [['402', 'connector1']])}${conn('connector0', [['401', 'connector1']])}</connectors>
+        <connectors>${conn('connector0', [['402', 'connector1']])}</connectors>
       </breadboardView></views>
     </instance>
     <instance moduleIdRef="Breadboard2ModuleID" modelIndex="50" path=":/resources/parts/core/breadboard2.fzp">
@@ -612,17 +612,24 @@ describe('Fritzing .fzz import', () => {
       { id: 'R1', metadataId: 'resistor', x: 300, y: 90, properties: { resistance: '220', rotation: 90 } },
       { id: 'LED1', metadataId: 'led', x: 450, y: 75, properties: { color: 'red' } },
     ]);
-    // Wire2 + Wire3 form one chain R1.1 → LED1 cathode with a bend between them.
-    expect(s.wires).toHaveLength(1);
-    expect(s.wires[0]).toMatchObject({
+    // Wire1 joins Uno connector61 (D0/RX) to R1.2; Wire2 + Wire3 form one
+    // chain R1.1 → LED1 cathode with a bend between them.
+    expect(s.wires).toHaveLength(2);
+    expect(s.wires).toContainEqual(expect.objectContaining({
+      start: { componentId: 'arduino-uno', pinName: '0' },
+      end: { componentId: 'R1', pinName: '2' },
+      color: '#cc1414',
+    }));
+    expect(s.wires).toContainEqual(expect.objectContaining({
       start: { componentId: 'R1', pinName: '1' },
       end: { componentId: 'LED1', pinName: 'C' },
       waypoints: [{ x: 375, y: 180 }],
       color: '#418dd9',
-    });
-    // The resistor → Uno pin wire can't be matched (board pin names aren't in the file).
-    expect(result.warnings.join('\n')).toMatch(/1 wire\(s\)/);
+    }));
+    // Only the genuinely unknown part is reported; the breadboard is silent.
+    expect(result.warnings.join('\n')).not.toMatch(/wire\(s\)/);
     expect(result.warnings.join('\n')).toMatch(/SparkFun-Sensors-HIH-4030/);
+    expect(result.warnings.join('\n')).not.toMatch(/Breadboard/);
     expect(useWorkspaceStore.getState().projectName).toBe('blink circuit');
   });
 
