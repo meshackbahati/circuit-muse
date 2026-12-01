@@ -9,7 +9,17 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSimulatorStore } from '../store/useSimulatorStore';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { buildSchematicNetlist } from './netlist';
-import { layoutSchematic, netWires, pinEnd, type SchematicLayout, type PlacedPart, type PlacedLabel, type PlacedPower } from './layout';
+import {
+  drawingBounds,
+  junctionDots,
+  layoutSchematic,
+  netWires,
+  pinEnd,
+  type SchematicLayout,
+  type PlacedPart,
+  type PlacedLabel,
+  type PlacedPower,
+} from './layout';
 import { CHAR_W, pinInnerEnd, powerSymbol, type FieldPos, type SymShape, type SymbolDef } from './symbols';
 import { schematicInputFrom, schematicSignature } from './fromStore';
 import './SchematicView.css';
@@ -38,23 +48,45 @@ export default function SchematicView({ onClose }: Props) {
   const [selectedNet, setSelectedNet] = useState<string | null>(null);
   const [showWires, setShowWires] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
-  const exportAs = async (format: 'kicad_sch' | 'net' | 'zip') => {
+  const runExport = async (what: string, job: (dl: typeof import('./download')) => Promise<void> | void) => {
     setExporting(true);
+    setExportError(null);
     try {
-      const { downloadKicad } = await import('./download');
-      await downloadKicad(format, projectName);
+      await job(await import('./download'));
     } catch (err) {
-      console.error('KiCad export failed:', err);
+      console.error(`${what} failed:`, err);
+      const reason = err instanceof Error ? err.message : String(err);
+      setExportError(`${what} failed${reason ? `: ${reason}` : '.'}`);
     } finally {
       setExporting(false);
     }
   };
+  const exportAs = (format: 'kicad_sch' | 'net' | 'zip') =>
+    runExport('KiCad export', (dl) => dl.downloadKicad(format, projectName));
+  /** The rendered drawing and a frame around all of it, for SVG / print. */
+  const drawingForExport = () => {
+    const g = rootRef.current?.querySelector<SVGGElement>('g.sch-drawing');
+    if (!g) throw new Error('the schematic is not on screen');
+    return { g, box: fitBox(layout, showWires) };
+  };
+  const saveSvg = () =>
+    runExport('Saving the SVG', (dl) => {
+      const { g, box } = drawingForExport();
+      dl.downloadSchematicSvg(g, box, projectName);
+    });
+  const printIt = () =>
+    runExport('Printing', (dl) => {
+      const { g, box } = drawingForExport();
+      return dl.printSchematic(g, box, projectName);
+    });
 
   const empty = netlist.parts.length === 0;
 
   return (
-    <div className="schematic-view" role="region" aria-label="Schematic">
+    <div className="schematic-view" role="region" aria-label="Schematic" ref={rootRef}>
       <div className="schematic-toolbar">
         <span className="schematic-title">Schematic</span>
         {!empty && (
@@ -79,6 +111,13 @@ export default function SchematicView({ onClose }: Props) {
             {showWires ? 'Wires' : 'Labels'}
           </button>
         )}
+        <button type="button" className="schematic-btn" disabled={empty || exporting} onClick={saveSvg} title="Save the drawing as an SVG picture">
+          Save SVG
+        </button>
+        <button type="button" className="schematic-btn" disabled={empty || exporting} onClick={printIt} title="Print, or save as PDF from the print dialog">
+          Print / PDF
+        </button>
+        <span className="schematic-sep" aria-hidden="true" />
         <button type="button" className="schematic-btn" disabled={empty || exporting} onClick={() => exportAs('kicad_sch')}>
           .kicad_sch
         </button>
@@ -100,6 +139,14 @@ export default function SchematicView({ onClose }: Props) {
       ) : (
         <PanZoomSvg layout={layout} selectedNet={selectedNet} onSelectNet={setSelectedNet} showWires={showWires} />
       )}
+      {exportError && (
+        <div className="schematic-error" role="alert">
+          <span>{exportError}</span>
+          <button type="button" onClick={() => setExportError(null)} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
       {netlist.warnings.length > 0 && !empty && (
         <div className="schematic-warnings" title={netlist.warnings.join('\n')}>
           {netlist.warnings.length} note{netlist.warnings.length > 1 ? 's' : ''}: {netlist.warnings[0]}
@@ -118,13 +165,11 @@ interface ViewBox {
   h: number;
 }
 
-function fitBox(layout: SchematicLayout): ViewBox {
+/** Frame around the whole drawing, wires included (they are cached per layout). */
+function fitBox(layout: SchematicLayout, showWires = true): ViewBox {
   const pad = 10;
-  const b = layout.bounds;
-  // Include the wire channels drawn below the parts.
-  let bottom = b.y2;
-  for (const w of netWires(layout)) for (const [, y] of w.points) bottom = Math.max(bottom, y);
-  return { x: b.x1 - pad, y: b.y1 - pad, w: b.x2 - b.x1 + pad * 2, h: bottom - b.y1 + pad * 2 };
+  const b = showWires ? drawingBounds(layout) : layout.bounds;
+  return { x: b.x1 - pad, y: b.y1 - pad, w: b.x2 - b.x1 + pad * 2, h: b.y2 - b.y1 + pad * 2 };
 }
 
 function PanZoomSvg({
@@ -139,13 +184,13 @@ function PanZoomSvg({
   showWires: boolean;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [vb, setVb] = useState<ViewBox>(() => fitBox(layout));
+  const [vb, setVb] = useState<ViewBox>(() => fitBox(layout, showWires));
   const drag = useRef<{ x: number; y: number; vb: ViewBox; moved: boolean } | null>(null);
 
   // Re-fit when the drawing's extent changes (parts added/removed).
-  const fitKey = `${Math.round(layout.bounds.x2)}x${Math.round(layout.bounds.y2)}`;
+  const fitKey = `${Math.round(layout.bounds.x2)}x${Math.round(layout.bounds.y2)}:${showWires}`;
   useEffect(() => {
-    setVb(fitBox(layout));
+    setVb(fitBox(layout, showWires));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
 
@@ -231,7 +276,7 @@ function PanZoomSvg({
         <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom out">
           −
         </button>
-        <button type="button" onClick={() => setVb(fitBox(layout))} aria-label="Fit to view">
+        <button type="button" onClick={() => setVb(fitBox(layout, showWires))} aria-label="Fit to view">
           Fit
         </button>
       </div>
@@ -255,6 +300,7 @@ export const SchematicDrawing = memo(function SchematicDrawing({
   // With wires drawn, a net's name tags are redundant (pin names show on the
   // parts); single-pin nets keep their label.
   const wiredNets = useMemo(() => new Set(wires.map((w) => w.net)), [wires]);
+  const dots = useMemo(() => junctionDots(wires), [wires]);
   return (
     <g className="sch-drawing">
       {wires.map((w, i) => (
@@ -265,13 +311,10 @@ export const SchematicDrawing = memo(function SchematicDrawing({
           points={w.points.map((p) => p.join(',')).join(' ')}
         />
       ))}
-      {/* Junction dots where drops meet a channel, and the net name on it. */}
-      {wires
-        .filter((w) => !w.trunk)
-        .map((w, i) => {
-          const [x, y] = w.points[w.points.length - 1];
-          return <circle key={`j${i}`} className="sch-junction" cx={x} cy={y} r={0.4} data-net={w.net} />;
-        })}
+      {/* Junction dots only where a net branches, and the net name on each track. */}
+      {dots.map((d, i) => (
+        <circle key={`j${i}`} className="sch-junction" cx={d.x} cy={d.y} r={0.4} data-net={d.net} />
+      ))}
       {wires
         .filter((w) => w.trunk)
         .map((w, i) => (
