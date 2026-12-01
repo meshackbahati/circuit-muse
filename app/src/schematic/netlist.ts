@@ -334,7 +334,348 @@ function primitiveFor(metadataId: string): PrimitiveSpec | null {
       },
     };
   }
+  return inSymbolOrder(commonPartFor(id));
+}
+
+// ── Common parts with dedicated symbols ───────────────────────────────────
+//
+// Sensors, actuators, analog ICs, logic and bench sources. Aliases are the
+// in-app element pin names (what wires use); symbol pin numbers follow the
+// real package where the symbol names a KiCad library part.
+
+// Symbols for the common parts below.
+import {
+  buzzerSymbol,
+  dipSwitch8Symbol,
+  flipFlopSymbol,
+  type GateKind,
+  gateSymbol,
+  ldrModuleSymbol,
+  logicIcSymbol,
+  ntcModuleSymbol,
+  opampSymbol,
+  optoSymbol,
+  photodiodeSymbol,
+  regulatorSymbol,
+  relaySymbol,
+  rgbLedSymbol,
+  servoSymbol,
+  sevenSegmentSymbol,
+  sourceSymbol,
+  stepperSymbol,
+  tiltModuleSymbol,
+} from './symbols';
+
+const DIP8_FP = 'Package_DIP:DIP-8_W7.62mm';
+const DIP14_FP = 'Package_DIP:DIP-14_W7.62mm';
+
+const OPAMPS: Record<string, { lib: string; value: string; nums: [string, string, string]; fp: string }> = {
+  // [IN+, IN-, OUT]: unit A of the dual/quad parts, the single LM741.
+  'opamp-ideal': { lib: 'CircuitMuse:Opamp_Ideal', value: 'Op-amp', nums: ['1', '2', '3'], fp: '' },
+  'opamp-lm358': { lib: 'Amplifier_Operational:LM358', value: 'LM358', nums: ['3', '2', '1'], fp: DIP8_FP },
+  'opamp-tl072': { lib: 'Amplifier_Operational:TL072', value: 'TL072', nums: ['3', '2', '1'], fp: DIP8_FP },
+  'opamp-lm324': { lib: 'Amplifier_Operational:LM324', value: 'LM324', nums: ['3', '2', '1'], fp: DIP14_FP },
+  'opamp-lm741': { lib: 'Amplifier_Operational:LM741', value: 'LM741', nums: ['3', '2', '6'], fp: DIP8_FP },
+};
+
+const REGULATORS: Record<string, { lib: string; value: string; vin: string; mid: string; vout: string; adj?: boolean }> = {
+  'reg-7805': { lib: 'Regulator_Linear:L7805', value: 'L7805', vin: '1', mid: '2', vout: '3' },
+  'reg-7812': { lib: 'Regulator_Linear:L7812', value: 'L7812', vin: '1', mid: '2', vout: '3' },
+  // 79xx: pin 1 = GND, 2 = IN, 3 = OUT.
+  'reg-7905': { lib: 'Regulator_Linear:L7905', value: 'L7905', vin: '2', mid: '1', vout: '3' },
+  // LM317: pin 1 = ADJ, 2 = OUT, 3 = IN.
+  'reg-lm317': { lib: 'Regulator_Linear:LM317_TO-220', value: 'LM317', vin: '3', mid: '1', vout: '2', adj: true },
+};
+
+const GATES: Record<string, GateKind> = {
+  and: 'AND',
+  nand: 'NAND',
+  or: 'OR',
+  nor: 'NOR',
+  xor: 'XOR',
+  xnor: 'XNOR',
+  not: 'NOT',
+};
+
+// In-app 74HC pin order (pin n = index n-1), see LogicICElements.ts.
+const QUAD_2IN = ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
+const HEX_INV = ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'];
+const LOGIC_ICS: Record<string, { pins: string[]; desc: string; real: boolean }> = {
+  'ic-74hc00': { pins: QUAD_2IN, desc: 'Quad 2-input NAND', real: true },
+  // The in-app 74HC02 uses the quad-gate pin order of the 74HC00, not the
+  // real 74HC02 (1Y on pin 1), so it is not tied to the KiCad symbol.
+  'ic-74hc02': { pins: QUAD_2IN, desc: 'Quad 2-input NOR (CircuitMuse pin order)', real: false },
+  'ic-74hc04': { pins: HEX_INV, desc: 'Hex inverter', real: true },
+  'ic-74hc08': { pins: QUAD_2IN, desc: 'Quad 2-input AND', real: true },
+  'ic-74hc14': { pins: HEX_INV, desc: 'Hex Schmitt-trigger inverter', real: true },
+  'ic-74hc32': { pins: QUAD_2IN, desc: 'Quad 2-input OR', real: true },
+  'ic-74hc86': { pins: QUAD_2IN, desc: 'Quad 2-input XOR', real: true },
+};
+
+function logicIcRows(pins: string[]): Array<{ left: [string, string] | null; right: [string, string] | null }> {
+  const num = (name: string): [string, string] => [String(pins.indexOf(name) + 1), name];
+  const quad = pins.includes('1B');
+  const rows: Array<{ left: [string, string] | null; right: [string, string] | null }> = [];
+  const units = quad ? 4 : 6;
+  for (let g = 1; g <= units; g++) {
+    if (quad) {
+      if (g > 1) rows.push({ left: null, right: null });
+      rows.push({ left: num(`${g}A`), right: null });
+      rows.push({ left: num(`${g}B`), right: num(`${g}Y`) });
+    } else {
+      rows.push({ left: num(`${g}A`), right: num(`${g}Y`) });
+    }
+  }
+  return rows;
+}
+
+function namedPins(names: Array<[string, string[]]>): PinAlias[] {
+  return names.map(([number, aliases]) => ({ number, aliases }));
+}
+
+function commonPartFor(id: string): PrimitiveSpec | null {
+  if (id === 'rgb-led') {
+    return {
+      symbol: rgbLedSymbol,
+      pins: namedPins([['1', ['R']], ['2', ['COM', 'K', 'C']], ['3', ['G']], ['4', ['B']]]),
+      ref: 'D',
+      footprint: '',
+      value: () => 'RGB LED',
+    };
+  }
+  if (id === 'buzzer') {
+    return {
+      symbol: buzzerSymbol,
+      // Wokwi buzzer: pin 1 = negative (black), pin 2 = positive (red).
+      pins: namedPins([['1', ['1', '-', '−']], ['2', ['2', '+']]]),
+      ref: 'BZ',
+      footprint: '',
+      value: () => 'Buzzer',
+    };
+  }
+  if (id === 'relay') {
+    return {
+      symbol: relaySymbol,
+      pins: namedPins([['1', ['COIL+']], ['2', ['COIL-']], ['3', ['NO']], ['4', ['COM']], ['5', ['NC']]]),
+      ref: 'K',
+      footprint: '',
+      value: (p) => `Relay ${formatValue(p.coil_voltage, '', '5')}V`,
+    };
+  }
+  if (id === 'photoresistor-sensor') {
+    return {
+      symbol: ldrModuleSymbol,
+      pins: namedPins([['1', ['VCC']], ['2', ['GND']], ['3', ['DO']], ['4', ['AO']]]),
+      ref: 'U',
+      footprint: '',
+      value: () => 'LDR module',
+    };
+  }
+  if (id === 'ntc-temperature-sensor') {
+    return {
+      symbol: ntcModuleSymbol,
+      pins: namedPins([['1', ['GND']], ['2', ['VCC']], ['3', ['OUT']]]),
+      ref: 'U',
+      footprint: '',
+      value: () => 'NTC module',
+    };
+  }
+  if (id === 'tilt-switch') {
+    return {
+      symbol: tiltModuleSymbol,
+      pins: namedPins([['1', ['GND']], ['2', ['VCC']], ['3', ['OUT']]]),
+      ref: 'SW',
+      footprint: '',
+      value: () => 'Tilt switch',
+    };
+  }
+  if (id === 'photodiode') {
+    return {
+      symbol: photodiodeSymbol,
+      pins: namedPins([['1', ['C', 'K', 'cathode']], ['2', ['A', 'anode']]]),
+      ref: 'D',
+      footprint: '',
+      value: () => 'Photodiode',
+    };
+  }
+  const op = OPAMPS[id];
+  if (op) {
+    return {
+      symbol: () => opampSymbol(op.lib, `Operational amplifier ${op.value}`, op.nums),
+      pins: namedPins([[op.nums[0], ['IN+']], [op.nums[1], ['IN-']], [op.nums[2], ['OUT']]]),
+      ref: 'U',
+      footprint: op.fp,
+      value: () => op.value,
+    };
+  }
+  const reg = REGULATORS[id];
+  if (reg) {
+    const mid = reg.adj ? 'ADJ' : 'GND';
+    return {
+      symbol: () =>
+        regulatorSymbol(reg.lib, `Linear voltage regulator ${reg.value}`, { vin: reg.vin, mid: reg.mid, vout: reg.vout }, mid),
+      pins: namedPins([[reg.vin, ['VIN']], [reg.mid, [mid]], [reg.vout, ['VOUT']]]),
+      ref: 'U',
+      footprint: 'Package_TO_SOT_THT:TO-220-3_Vertical',
+      value: () => reg.value,
+    };
+  }
+  if (id === 'opto-4n25' || id === 'opto-pc817') {
+    const pc = id === 'opto-pc817';
+    const n = pc ? { an: '1', cat: '2', emit: '3', col: '4' } : { an: '1', cat: '2', emit: '4', col: '5' };
+    return {
+      symbol: () => optoSymbol(pc ? 'Isolator:PC817' : 'Isolator:4N25', `Optocoupler ${pc ? 'PC817' : '4N25'}, phototransistor output`, n),
+      pins: namedPins([[n.an, ['AN']], [n.cat, ['CAT']], [n.col, ['COL']], [n.emit, ['EMIT']]]),
+      ref: 'U',
+      footprint: pc ? 'Package_DIP:DIP-4_W7.62mm' : 'Package_DIP:DIP-6_W7.62mm',
+      value: () => (pc ? 'PC817' : '4N25'),
+    };
+  }
+  const gm = id.match(/^logic-gate-(and|nand|or|nor|xor|xnor|not)(?:-([34]))?$/);
+  if (gm) {
+    const kind = GATES[gm[1]];
+    const inputs = kind === 'NOT' ? 1 : Number(gm[2] ?? 2);
+    const names = ['A', 'B', 'C', 'D'].slice(0, inputs);
+    return {
+      symbol: () => gateSymbol(kind, inputs),
+      pins: namedPins([...names.map((nm, i): [string, string[]] => [String(i + 1), [nm]]), [String(inputs + 1), ['Y']]]),
+      ref: 'U',
+      footprint: '',
+      value: () => (inputs > 2 ? `${kind}${inputs}` : kind),
+    };
+  }
+  if (id === 'flip-flop-d') {
+    // Numbered like one half of a 74LS74 (D=2, CLK=3, Q=5, ~Q=6).
+    const pins = [
+      { number: '2', name: 'D', side: 'left' as const },
+      { number: '3', name: 'CLK', side: 'left' as const },
+      { number: '5', name: 'Q', side: 'right' as const },
+      { number: '6', name: 'Qbar', side: 'right' as const },
+    ];
+    return {
+      symbol: () => flipFlopSymbol('74xx:74LS74', 'D flip-flop (one half of a 74LS74, no preset/clear)', pins),
+      pins: pins.map((p) => ({ number: p.number, aliases: [p.name] })),
+      ref: 'U',
+      footprint: '',
+      value: () => 'D flip-flop',
+    };
+  }
+  if (id === 'flip-flop-t' || id === 'flip-flop-jk') {
+    const jk = id === 'flip-flop-jk';
+    const names = jk ? ['J', 'K', 'CLK', 'Q', 'Qbar'] : ['T', 'CLK', 'Q', 'Qbar'];
+    const pins = names.map((name, i) => ({
+      number: String(i + 1),
+      name,
+      side: (name === 'Q' || name === 'Qbar' ? 'right' : 'left') as 'left' | 'right',
+    }));
+    return {
+      symbol: () => flipFlopSymbol(jk ? 'CircuitMuse:JK_FF' : 'CircuitMuse:T_FF', jk ? 'JK flip-flop' : 'T flip-flop', pins),
+      pins: pins.map((p) => ({ number: p.number, aliases: [p.name] })),
+      ref: 'U',
+      footprint: '',
+      value: () => (jk ? 'JK flip-flop' : 'T flip-flop'),
+    };
+  }
+  const ic = LOGIC_ICS[id];
+  if (ic) {
+    const part = id.replace(/^ic-/, '').toUpperCase();
+    const lib = ic.real ? `74xx:${part}` : `CircuitMuse:${part}`;
+    return {
+      symbol: () =>
+        logicIcSymbol(lib, `${ic.desc} (${part})`, logicIcRows(ic.pins), String(ic.pins.indexOf('VCC') + 1), String(ic.pins.indexOf('GND') + 1)),
+      pins: ic.pins.map((name, i) => ({ number: String(i + 1), aliases: [name] })),
+      ref: 'U',
+      footprint: DIP14_FP,
+      value: () => part,
+    };
+  }
+  if (id === '7segment') {
+    return {
+      symbol: sevenSegmentSymbol,
+      pins: namedPins([
+        ['1', ['E']],
+        ['2', ['D']],
+        ['3', ['COM.1', 'COM']],
+        ['4', ['C']],
+        ['5', ['DP']],
+        ['6', ['B']],
+        ['7', ['A']],
+        ['8', ['COM.2']],
+        ['9', ['F']],
+        ['10', ['G']],
+      ]),
+      ref: 'U',
+      footprint: '',
+      value: (p) => (String(p.common ?? '').toLowerCase() === 'anode' ? '7-segment CA' : '7-segment'),
+    };
+  }
+  if (id === 'servo') {
+    return {
+      symbol: servoSymbol,
+      pins: namedPins([['1', ['GND']], ['2', ['V+']], ['3', ['PWM']]]),
+      ref: 'M',
+      footprint: '',
+      value: () => 'Servo',
+    };
+  }
+  if (id === 'stepper-motor') {
+    return {
+      symbol: stepperSymbol,
+      pins: namedPins([['1', ['A-']], ['2', ['A+']], ['3', ['B+']], ['4', ['B-']]]),
+      ref: 'M',
+      footprint: '',
+      value: () => 'Stepper motor',
+    };
+  }
+  if (id === 'dip-switch-8') {
+    const pins: PinAlias[] = [];
+    for (let k = 1; k <= 8; k++) pins.push({ number: String(k), aliases: [`${k}a`] });
+    for (let k = 8; k >= 1; k--) pins.push({ number: String(17 - k), aliases: [`${k}b`] });
+    return {
+      symbol: dipSwitch8Symbol,
+      pins,
+      ref: 'SW',
+      footprint: '',
+      value: () => 'DIP switch x8',
+    };
+  }
+  if (id === 'power-supply') {
+    return {
+      symbol: () => sourceSymbol('dc'),
+      pins: namedPins([['1', ['+', 'SIG', 'VCC']], ['2', ['−', '-', 'GND']]]),
+      ref: 'V',
+      footprint: '',
+      value: (p) => {
+        const v = formatValue(p.voltage, '', '5');
+        if (String(p.mode ?? 'dc').toLowerCase() === 'ac') return `AC ${v}V ${formatValue(p.frequency, '', '50')}Hz`;
+        return `${v}V DC`;
+      },
+    };
+  }
+  if (id === 'signal-generator') {
+    return {
+      symbol: () => sourceSymbol('sine'),
+      pins: namedPins([['1', ['SIG', '+']], ['2', ['GND', '-', '−']]]),
+      ref: 'V',
+      footprint: '',
+      value: (p) => {
+        const wave = String(p.waveform ?? 'sine').toLowerCase();
+        if (wave === 'dc') return `DC ${formatValue(p.offset, '', '0')}V`;
+        const amp = formatValue(p.amplitude, '', '1');
+        const f = formatValue(p.frequency, '', '1k');
+        return `${wave === 'square' ? 'Square' : 'Sine'} ${amp}V ${f}Hz`;
+      },
+    };
+  }
   return null;
+}
+
+/** Part pins listed in the symbol's pin order (the netlist pairs them 1:1). */
+function inSymbolOrder(spec: PrimitiveSpec | null): PrimitiveSpec | null {
+  if (!spec) return null;
+  const order = spec.symbol().pins.map((p) => p.number);
+  const pins = [...spec.pins].sort((a, b) => order.indexOf(a.number) - order.indexOf(b.number));
+  return { ...spec, pins };
 }
 
 // ── Boards ────────────────────────────────────────────────────────────────
