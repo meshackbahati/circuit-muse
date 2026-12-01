@@ -38,6 +38,15 @@ import {
   resistorSymbol,
   spdtSymbol,
 } from './symbols';
+import {
+  BOARD_PINOUTS,
+  type Pinout,
+  type SupplyRole,
+  headerFootprint,
+  matchPads,
+  partPinout,
+  powerFamily,
+} from './footprints';
 
 // ── Input ─────────────────────────────────────────────────────────────────
 
@@ -144,6 +153,13 @@ const DIODE_FP = 'Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal';
 const BUTTON_FP = 'Button_Switch_THT:SW_PUSH_6mm';
 const TO92_FP = 'Package_TO_SOT_THT:TO-92_Inline';
 const TO220_FP = 'Package_TO_SOT_THT:TO-220-3_Vertical';
+const TO3_FP = 'Package_TO_SOT_THT:TO-3';
+const SLIDE_SWITCH_FP = 'Button_Switch_THT:SW_Slide_SPDT_Straight_CK_OS102011MS2Q';
+const BATTERY_FP: Record<string, string> = {
+  'battery-9v': 'Battery:BatteryHolder_MPD_BA9VPC_1xPP3',
+  'battery-aa': 'Battery:BatteryHolder_Keystone_2460_1xAA',
+  'battery-coin-cell': 'Battery:BatteryHolder_Keystone_3034_1x20mm',
+};
 
 function prefixOf(metadataId: string, presetPrefix: RegExp): string {
   return presetPrefix.test(metadataId) ? metadataId : '';
@@ -277,7 +293,7 @@ function primitiveFor(metadataId: string): PrimitiveSpec | null {
         { number: '3', aliases: ['3'] },
       ],
       ref: 'SW',
-      footprint: '',
+      footprint: SLIDE_SWITCH_FP,
       value: () => 'Slide switch',
     };
   }
@@ -304,7 +320,7 @@ function primitiveFor(metadataId: string): PrimitiveSpec | null {
         { number: '3', aliases: ['E'] },
       ],
       ref: 'Q',
-      footprint: /2n3055/.test(id) ? '' : TO92_FP,
+      footprint: /2n3055/.test(id) ? TO3_FP : TO92_FP,
       value: (_p, m) => m.replace(/^bjt-/, '').toUpperCase(),
     };
   }
@@ -327,7 +343,7 @@ function primitiveFor(metadataId: string): PrimitiveSpec | null {
       symbol: batterySymbol,
       pins: two(['+', 'VCC'], ['−', '-', 'GND']),
       ref: 'BT',
-      footprint: '',
+      footprint: BATTERY_FP[id] ?? 'Battery:BatteryHolder_Keystone_2460_1xAA',
       value: (_p, m) => {
         const v = { 'battery-9v': '9V', 'battery-aa': '1.5V', 'battery-coin-cell': '3V' }[m];
         return v ?? 'Battery';
@@ -736,6 +752,41 @@ function safeLibName(s: string): string {
 
 const POWER_ORDER: PowerNet[] = ['GND', '+5V', '+3V3'];
 const POWER_KEY = (p: PowerNet) => `#PWR:${p}`;
+const powerRank = (p: PowerNet | null) => (p === null ? 99 : POWER_ORDER.includes(p) ? POWER_ORDER.indexOf(p) : 10);
+
+/** KiCad power-net name for a voltage: 9 → "+9V", 3.3 → "+3V3", -5 → "-5V". */
+export function railName(volts: number): string | null {
+  if (!Number.isFinite(volts) || volts === 0) return null;
+  const sign = volts < 0 ? '-' : '+';
+  const a = Math.abs(volts);
+  const whole = Math.floor(a + 1e-9);
+  const frac = Math.round((a - whole) * 100);
+  const fracStr = frac === 0 ? '' : String(frac).padStart(2, '0').replace(/0$/, '');
+  return `${sign}${whole}V${fracStr}`;
+}
+
+interface RailHint {
+  name: string;
+  /** Lower wins when several sources sit on one net. */
+  rank: number;
+}
+
+/** Supply rails a part defines on its pins (named nets, not merged). */
+function railHintsFor(metadataId: string, props: Record<string, unknown>): Record<string, RailHint> {
+  const id = metadataId.toLowerCase();
+  const reg: Record<string, string> = { 'reg-7805': '+5V', 'reg-7812': '+12V', 'reg-7905': '-5V' };
+  if (reg[id]) return { VOUT: { name: reg[id], rank: 1 } };
+  if (id === 'power-supply' && String(props.mode ?? 'dc').toLowerCase() !== 'ac') {
+    const name = railName(Number(props.voltage ?? 5));
+    return name ? { SIG: { name, rank: 2 }, '+': { name, rank: 2 } } : {};
+  }
+  const bat: Record<string, number> = { 'battery-9v': 9, 'battery-aa': 1.5, 'battery-coin-cell': 3 };
+  if (bat[id]) {
+    const name = railName(bat[id])!;
+    return { '+': { name, rank: 3 }, VCC: { name, rank: 3 } };
+  }
+  return {};
+}
 
 interface Draft {
   kind: PartKind;
@@ -752,8 +803,21 @@ interface Draft {
   canvas: { x: number; y: number };
   /** Primitive symbol, or null for box parts (built after pin union). */
   symbol: SymbolDef | null;
-  pins: Array<{ number: string; name: string; type: PinType; aliases: string[] }>;
+  pins: DraftPin[];
   boxSide?: (name: string) => 'left' | 'right';
+  /** Real package pinout for box parts (boards, ICs, modules). */
+  pinout?: Pinout;
+  /** Breadboard pin name → supply rail it defines (battery +, regulator out). */
+  rails?: Record<string, RailHint>;
+}
+
+interface DraftPin {
+  number: string;
+  name: string;
+  type: PinType;
+  aliases: string[];
+  /** Unwired supply pin tied to this rail (ICs are powered implicitly). */
+  implicit?: SupplyRole;
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────
@@ -803,13 +867,17 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
       refPrefix: 'A',
       value: b.name?.trim() || label,
       footprint: '',
-      footprintHint: lib?.footprint ?? '',
+      footprintHint: '',
       kicadSymbol: lib?.symbol ?? `Connector_Generic:Conn_01x${String(Math.max(1, pins.length)).padStart(2, '0')}`,
       libId: `CircuitMuse:${safeLibName(b.kind)}`,
-      description: `${label} (pins used in this circuit)`,
+      description: label,
       inBom: true,
       canvas: { x: b.x, y: b.y },
       symbol: null,
+      pinout: BOARD_PINOUTS[b.kind],
+      rails: Object.fromEntries(
+        (wired.get(b.id) ?? []).filter((p) => /^vin$/i.test(p)).map((p) => [p, { name: 'VIN', rank: 4 }]),
+      ),
       pins: pins.map((p) => ({
         number: '',
         name: boardPinLabel(b.kind, p),
@@ -846,6 +914,7 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
           inBom: true,
           canvas: { x: c.x ?? 0, y: c.y ?? 0 },
           symbol: sym,
+          rails: railHintsFor(meta, props),
           pins: prim.pins.map((pa) => {
             const sp = sym.pins.find((s) => s.number === pa.number)!;
             return { number: pa.number, name: sp.name, type: sp.type, aliases: pa.aliases };
@@ -874,6 +943,8 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
       inBom: !isInstrument,
       canvas: { x: c.x ?? 0, y: c.y ?? 0 },
       symbol: null,
+      pinout: unknown ? undefined : partPinout(meta),
+      rails: railHintsFor(meta, props),
       pins: wiredPins.map((p) => ({
         number: '',
         name: p,
@@ -904,39 +975,99 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
     });
   }
 
-  // Box parts of the same lib id share one symbol: union their pin names.
-  const boxPins = new Map<string, string[]>();
+  // Box parts of the same lib id share one symbol. With a known package
+  // pinout every pad becomes a pin numbered like the footprint (wired or
+  // not); otherwise the wired pins go on a pin header in a stable order.
+  const boxGroups = new Map<string, Draft[]>();
   for (const d of drafts) {
     if (d.symbol) continue;
-    const list = boxPins.get(d.libId) ?? [];
-    for (const p of d.pins) if (!list.includes(p.name)) list.push(p.name);
-    boxPins.set(d.libId, list);
+    const list = boxGroups.get(d.libId) ?? [];
+    list.push(d);
+    boxGroups.set(d.libId, list);
   }
-  const boxSymbols = new Map<string, SymbolDef>();
-  for (const d of drafts) {
-    if (d.symbol) continue;
-    let sym = boxSymbols.get(d.libId);
-    const pinNames = boxPins.get(d.libId)!;
-    if (!sym) {
-      const specs: BoxPinSpec[] = pinNames.map((name, i) => {
-        const own = d.pins.find((p) => p.name === name);
-        const side = d.boxSide ? d.boxSide(name) : i < Math.ceil(pinNames.length / 2) ? 'left' : 'right';
-        return { number: String(i + 1), name, side, type: own?.type };
+  for (const [libId, group] of boxGroups) {
+    const first = group[0];
+    const isBoard = first.kind === 'board';
+    const pinout = first.pinout;
+    const matches = pinout ? group.map((d) => matchPads(pinout, d.pins.flatMap((p) => p.aliases))) : [];
+    if (pinout && matches.every((m) => m !== null)) {
+      const n = pinout.pads.length;
+      const half = Math.ceil(n / 2);
+      const typeOf = (i: number): PinType => {
+        const pad = pinout.pads[i];
+        if (!isBoard || pad.nc) return 'passive';
+        return pad.aliases.some((a) => boardPowerNet(first.type, a)) ? 'passive' : 'bidirectional';
+      };
+      // Boards: signals left, supplies right. Chips: DIP order (pad 1 top
+      // left, down the left side and back up the right side).
+      const order = isBoard
+        ? pinout.pads.map((_, i) => i)
+        : [...Array(half).keys(), ...[...Array(n - half).keys()].map((k) => n - 1 - k)];
+      const specs: BoxPinSpec[] = order.map((i) => {
+        const pad = pinout.pads[i];
+        const side = isBoard && first.boxSide ? first.boxSide(pad.name) : i < half ? 'left' : 'right';
+        return { number: pad.number, name: pad.name, side, type: typeOf(i) };
       });
-      sym = boxSymbol(d.libId, d.refPrefix, d.description, specs);
-      boxSymbols.set(d.libId, sym);
+      const sym = boxSymbol(libId, first.refPrefix, first.description, specs);
+      group.forEach((d, gi) => {
+        const m = matches[gi]!;
+        // Pins in symbol order (the schematic view walks both in step).
+        d.pins = sym.pins.map((sp) => {
+          const i = Number(sp.number) - 1;
+          const pad = pinout.pads[i];
+          const aliases = m.get(pad.number) ?? [];
+          return {
+            number: pad.number,
+            name: pad.name,
+            type: typeOf(i),
+            aliases,
+            // Unwired supply pins: IC rails, and a board's extra GND pads
+            // (one net inside the module anyway).
+            implicit:
+              aliases.length > 0
+                ? undefined
+                : (pad.supply ??
+                  (isBoard && !pad.nc && pad.aliases.some((a) => powerFamily(a) === 'GND') ? 'GND' : undefined)),
+          };
+        });
+        d.symbol = sym;
+        d.footprint = pinout.footprint;
+        d.footprintHint = pinout.note ?? '';
+        if (!d.kicadSymbol) d.kicadSymbol = `Connector_Generic:Conn_01x${String(Math.max(1, n)).padStart(2, '0')}`;
+      });
+      continue;
     }
-    // Re-key this part's pins to the shared symbol (adds unwired ones).
-    const aliasByName = new Map(d.pins.map((p) => [p.name, p.aliases]));
-    d.pins = sym.pins.map((sp) => ({
-      number: sp.number,
-      name: sp.name,
-      type: sp.type,
-      aliases: aliasByName.get(sp.name) ?? [],
-    }));
-    d.symbol = sym;
-    if (!d.kicadSymbol) {
-      d.kicadSymbol = `Connector_Generic:Conn_01x${String(Math.max(1, sym.pins.length)).padStart(2, '0')}`;
+    if (pinout) {
+      warnings.push(`${first.type}: wired pins do not all match the real pinout; exported on a pin header`);
+    }
+    const names: string[] = [];
+    for (const d of group) for (const p of d.pins) if (!names.includes(p.name)) names.push(p.name);
+    names.sort((p, q) => {
+      if (!isBoard) return natural(p, q);
+      return (isPowerishPin(p) ? 1 : 0) - (isPowerishPin(q) ? 1 : 0) || natural(p, q);
+    });
+    const specs: BoxPinSpec[] = names.map((name, i) => {
+      const own = group.flatMap((d) => d.pins).find((p) => p.name === name);
+      const side = first.boxSide ? first.boxSide(name) : i < Math.ceil(names.length / 2) ? 'left' : 'right';
+      return { number: String(i + 1), name, side, type: own?.type };
+    });
+    const description = isBoard ? `${first.description} (pins used in this circuit)` : first.description;
+    const sym = boxSymbol(libId, first.refPrefix, description, specs);
+    for (const d of group) {
+      // Re-key this part's pins to the shared symbol (adds unwired ones).
+      const aliasByName = new Map(d.pins.map((p) => [p.name, p.aliases]));
+      d.pins = sym.pins.map((sp) => ({
+        number: sp.number,
+        name: sp.name,
+        type: sp.type,
+        aliases: aliasByName.get(sp.name) ?? [],
+      }));
+      d.symbol = sym;
+      d.description = description;
+      d.footprint = headerFootprint(sym.pins.length);
+      if (!d.kicadSymbol) {
+        d.kicadSymbol = `Connector_Generic:Conn_01x${String(Math.max(1, sym.pins.length)).padStart(2, '0')}`;
+      }
     }
   }
 
@@ -971,6 +1102,17 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
         else if (!d.type.startsWith('instr-') && GROUND_PIN_RE.test(a)) pwr = 'GND';
         if (pwr) uf.union(k, POWER_KEY(pwr));
       }
+    }
+  }
+  // Unwired IC supply pins go to GND and the logic rail (+5V unless the
+  // circuit only has a 3.3 V rail), as the simulator powers them implicitly.
+  const logicRail: PowerNet = uf.has(POWER_KEY('+3V3')) && !uf.has(POWER_KEY('+5V')) ? '+3V3' : '+5V';
+  for (const d of drafts) {
+    for (const p of d.pins) {
+      if (!p.implicit) continue;
+      const alias = `#${p.implicit}:${p.number}`;
+      p.aliases = [alias];
+      uf.union(key(d.sourceId, alias), POWER_KEY(p.implicit === 'GND' ? 'GND' : logicRail));
     }
   }
 
@@ -1027,6 +1169,23 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
     const pw = powerRoots.get(g.root);
     if (pw) netName.set(g.root, { name: pw[0], power: pw[0] });
   }
+  // Supply rails defined by parts (battery +9V, regulator +5V, board VIN),
+  // when that name is still free: they are not merged with anything.
+  for (const g of sortedGroups) {
+    if (netName.has(g.root)) continue;
+    let best: RailHint | null = null;
+    for (const n of g.nodes) {
+      const rails = drafts[n.di].rails;
+      if (!rails) continue;
+      for (const a of n.pin.aliases) {
+        const h = rails[a];
+        if (h && (!best || h.rank < best.rank)) best = h;
+      }
+    }
+    if (!best || used.has(best.name)) continue;
+    used.add(best.name);
+    netName.set(g.root, { name: best.name, power: best.name });
+  }
   // Board-pin named nets.
   for (const g of sortedGroups) {
     if (netName.has(g.root)) continue;
@@ -1075,7 +1234,7 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
         name: p.name,
         type: p.type,
         net: root ? netName.get(root)!.name : null,
-        circuitPins: p.aliases.filter((a) => uf.has(key(d.sourceId, a))),
+        circuitPins: p.aliases.filter((a) => !a.startsWith('#') && uf.has(key(d.sourceId, a))),
       };
     }),
   }));
@@ -1091,9 +1250,7 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
     };
   });
   netList.sort((a, b) => {
-    const pa = a.power ? POWER_ORDER.indexOf(a.power) : 99;
-    const pb = b.power ? POWER_ORDER.indexOf(b.power) : 99;
-    return pa - pb || natural(a.name, b.name);
+    return powerRank(a.power) - powerRank(b.power) || natural(a.name, b.name);
   });
   const nets: SchNet[] = netList.map((n, i) => ({ code: i + 1, ...n }));
 
