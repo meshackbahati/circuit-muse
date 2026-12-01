@@ -29,6 +29,12 @@ import { parseCompileResult } from '../../utils/compilationLogger';
 import type { CompilationLog, CompileTarget } from '../../utils/compilationLogger';
 import { exportToWokwiZip } from '../../utils/wokwiZip';
 import { importProjectFile, PROJECT_FILE_ACCEPT } from '../../utils/importProject';
+import {
+  takePayloadWarnings,
+  PROJECT_IO_NOTICE_EVENT,
+  type ProjectIoNotice,
+} from '../../utils/vlxFile';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { readFirmwareFile } from '../../utils/firmwareLoader';
 import {
   trackCompileCode,
@@ -189,6 +195,28 @@ export const EditorToolbar = ({
   const firmwareInputRef = useRef<HTMLInputElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [missingLibHint, setMissingLibHint] = useState(false);
+  // Import / export result with anything the user must know (skipped wires,
+  // boards Wokwi can't hold…). Also fed by the native menu and Export dialog
+  // through PROJECT_IO_NOTICE_EVENT.
+  const [ioNotice, setIoNotice] = useState<ProjectIoNotice | null>(null);
+  const showIoNotice = useCallback((notice: ProjectIoNotice) => {
+    // A clean success needs no banner; the status message covers it.
+    setIoNotice(notice.kind === 'success' && !notice.warnings?.length ? null : notice);
+    if (notice.libraries?.length) {
+      setPendingLibraries(notice.libraries);
+      setInstallModalOpen(true);
+    }
+  }, []);
+  useEffect(() => {
+    const onNotice = (e: Event) => {
+      const notice = (e as CustomEvent<ProjectIoNotice>).detail;
+      if (!notice) return;
+      e.preventDefault(); // tell announceProjectIo it was shown
+      showIoNotice(notice);
+    };
+    window.addEventListener(PROJECT_IO_NOTICE_EVENT, onNotice);
+    return () => window.removeEventListener(PROJECT_IO_NOTICE_EVENT, onNotice);
+  }, [showIoNotice]);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
@@ -1077,11 +1105,20 @@ export const EditorToolbar = ({
 
   const handleExport = async () => {
     try {
-      const projectName =
-        files.find((f) => f.name.endsWith('.ino'))?.name.replace('.ino', '') || 'circuit-muse-project';
-      await exportToWokwiZip(projectName);
+      // Name the zip after the project, not after the sketch file.
+      const projectName = useWorkspaceStore.getState().projectName || 'circuit-muse-project';
+      const warnings = await exportToWokwiZip(projectName);
+      if (warnings.length) {
+        showIoNotice({
+          kind: 'warning',
+          title: "Exported for Wokwi, but Wokwi can't hold everything",
+          warnings,
+        });
+      }
     } catch (err) {
-      setMessage({ type: 'error', text: `Export failed: ${(err as Error)?.message ?? err}` });
+      const text = `Export failed: ${(err as Error)?.message ?? err}`;
+      setMessage({ type: 'error', text });
+      showIoNotice({ kind: 'error', title: text });
     }
   };
 
@@ -1236,15 +1273,18 @@ export const EditorToolbar = ({
       // Parses + validates first, then replaces the workspace (restoring the
       // old one if loading fails), for every format.
       const result = await importProjectFile(file);
-      const note = result.warnings.length ? ` (${result.warnings.length} warning(s), see console)` : '';
-      if (result.warnings.length) console.warn(`[import] ${file.name}:`, result.warnings);
-      setMessage({ type: 'success', text: `Imported ${file.name}${note}` });
-      if (result.libraries.length > 0) {
-        setPendingLibraries(result.libraries);
-        setInstallModalOpen(true);
-      }
+      const warnings = [...result.warnings, ...takePayloadWarnings(result.payload)];
+      setMessage({ type: 'success', text: `Imported ${file.name}` });
+      showIoNotice({
+        kind: warnings.length ? 'warning' : 'success',
+        title: `Imported ${file.name}`,
+        warnings,
+        libraries: result.libraries,
+      });
     } catch (err) {
-      setMessage({ type: 'error', text: (err as Error)?.message || 'Import failed.' });
+      const text = (err as Error)?.message || 'Import failed.';
+      setMessage({ type: 'error', text });
+      showIoNotice({ kind: 'error', title: text });
     }
   };
 
@@ -1733,6 +1773,39 @@ export const EditorToolbar = ({
             className="tb-lib-hint-close"
             onClick={() => setMissingLibHint(false)}
             title={t('editor.toolbar.libHint.dismiss')}
+          >
+            &times;
+          </button>
+        </div>
+      )}
+
+      {/* Import / export notice: what was skipped or couldn't be exported */}
+      {ioNotice && (
+        <div
+          className="tb-lib-hint"
+          role={ioNotice.kind === 'error' ? 'alert' : 'status'}
+          style={{
+            alignItems: 'flex-start',
+            ...(ioNotice.kind === 'error'
+              ? { background: 'rgba(244, 67, 54, 0.1)', borderBottomColor: 'rgba(244, 67, 54, 0.3)', color: '#f48fb1' }
+              : {}),
+          }}
+        >
+          <div style={{ minWidth: 0, maxHeight: 140, overflowY: 'auto' }}>
+            <div style={{ fontWeight: 600, whiteSpace: 'pre-wrap' }}>{ioNotice.title}</div>
+            {!!ioNotice.warnings?.length && (
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                {ioNotice.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <button
+            className="tb-lib-hint-close"
+            onClick={() => setIoNotice(null)}
+            title="Dismiss"
+            aria-label="Dismiss"
           >
             &times;
           </button>
