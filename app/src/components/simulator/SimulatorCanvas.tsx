@@ -2178,7 +2178,7 @@ export const SimulatorCanvas = ({ headerSlot }: SimulatorCanvasProps = {}) => {
                 <rect x="2" y="3" width="20" height="14" rx="2" />
                 <path d="M8 21h8M12 17v4" />
               </svg>
-              {t('editor.canvas.serial')}
+              <span className="tb-label">{t('editor.canvas.serial')}</span>
             </button>
 
             {/* ESP32-CAM webcam stream toggle */}
@@ -2290,7 +2290,7 @@ export const SimulatorCanvas = ({ headerSlot }: SimulatorCanvasProps = {}) => {
               >
                 <polyline points="2 14 6 8 10 14 14 6 18 14 22 10" />
               </svg>
-              {t('editor.canvas.scope')}
+              <span className="tb-label">{t('editor.canvas.scope')}</span>
             </button>
             <SoundToggle />
           </div>
@@ -2397,7 +2397,7 @@ export const SimulatorCanvas = ({ headerSlot }: SimulatorCanvasProps = {}) => {
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
-              {t('editor.canvas.add')}
+              <span className="tb-label">{t('editor.canvas.add')}</span>
             </button>
           </div>
         </div>

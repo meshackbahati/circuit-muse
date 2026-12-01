@@ -535,6 +535,7 @@ export const EditorPage: React.FC = () => {
                 key={m.key}
                 onClick={() => setViewMode(m.key)}
                 aria-pressed={viewMode === m.key}
+                title={m.label}
                 style={{
                   background: viewMode === m.key ? '#0e639c' : 'transparent',
                   color: viewMode === m.key ? 'white' : '#aaa',
@@ -561,7 +562,7 @@ export const EditorPage: React.FC = () => {
                 >
                   <path d={m.path} />
                 </svg>
-                <span>{m.label}</span>
+                <span className="tb-label">{m.label}</span>
               </button>
             ))}
           </div>
@@ -603,7 +604,7 @@ export const EditorPage: React.FC = () => {
             >
               <path d="M2 12h4l2-4 3 8 3-8 2 4h6" />
             </svg>
-            <span>{t('editor.shell.schematic')}</span>
+            <span className="tb-label">{t('editor.shell.schematic')}</span>
           </button>
           {/* ── Hamburger menu + Action buttons ── */}
           <div style={{ display: 'flex', gap: 2, marginLeft: 8, alignItems: 'center', position: 'relative' }}>
@@ -678,10 +679,12 @@ export const EditorPage: React.FC = () => {
             )}
             <button
               onClick={() => setShowProjects(true)}
-              style={{ background: 'transparent', border: 'none', color: '#aaa', cursor: 'pointer', padding: '4px 8px', borderRadius: 3, fontSize: 12 }}
+              style={{ background: 'transparent', border: 'none', color: '#aaa', cursor: 'pointer', padding: '4px 8px', borderRadius: 3, fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}
               title="Projects and history"
+              aria-label="Projects"
             >
-              Projects
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              <span className="tb-label">Projects</span>
             </button>
             {savedFlash && <span style={{ color: '#4ade80', fontSize: 11 }}>Saved</span>}
             {/* Agent toggle */}
@@ -692,7 +695,7 @@ export const EditorPage: React.FC = () => {
               title="AI Agent"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.27a7 7 0 0 1-12.46 0H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/></svg>
-              Agent
+              <span className="tb-label">Agent</span>
             </button>
           </div>
           <div className="unified-toolbar-editor">
