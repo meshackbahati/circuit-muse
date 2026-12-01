@@ -17,7 +17,7 @@ import { exampleToSchematicInput, parseSExpr } from './schematic-helpers';
  */
 const QUAD = ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
 const HEX = ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'];
-const ELEMENT_PINS: Record<string, { pins: string[]; libId: string }> = {
+const ELEMENT_PINS: Record<string, { pins: string[]; libId: string; box?: boolean }> = {
   'rgb-led': { pins: ['R', 'COM', 'G', 'B'], libId: 'Device:LED_RKGB' },
   buzzer: { pins: ['1', '2'], libId: 'Device:Buzzer' },
   relay: { pins: ['COIL+', 'COIL-', 'NO', 'COM', 'NC'], libId: 'CircuitMuse:Relay_SPDT' },
@@ -33,7 +33,8 @@ const ELEMENT_PINS: Record<string, { pins: string[]; libId: string }> = {
   'reg-7812': { pins: ['VIN', 'GND', 'VOUT'], libId: 'Regulator_Linear:L7812' },
   'reg-7905': { pins: ['VIN', 'GND', 'VOUT'], libId: 'Regulator_Linear:L7905' },
   'reg-lm317': { pins: ['VIN', 'ADJ', 'VOUT'], libId: 'Regulator_Linear:LM317_TO-220' },
-  'opto-4n25': { pins: ['AN', 'CAT', 'COL', 'EMIT'], libId: 'Isolator:4N25' },
+  // The real 4N25 has a base pin the app does not model: drawn from the full DIP-6 package.
+  'opto-4n25': { pins: ['AN', 'CAT', 'COL', 'EMIT'], libId: 'CircuitMuse:opto-4n25', box: true },
   'opto-pc817': { pins: ['AN', 'CAT', 'COL', 'EMIT'], libId: 'Isolator:PC817' },
   'logic-gate-and': { pins: ['A', 'B', 'Y'], libId: 'CircuitMuse:AND2' },
   'logic-gate-and-3': { pins: ['A', 'B', 'C', 'Y'], libId: 'CircuitMuse:AND3' },
@@ -51,7 +52,8 @@ const ELEMENT_PINS: Record<string, { pins: string[]; libId: string }> = {
   'logic-gate-xnor': { pins: ['A', 'B', 'Y'], libId: 'CircuitMuse:XNOR2' },
   'logic-gate-not': { pins: ['A', 'Y'], libId: 'CircuitMuse:NOT' },
   'flip-flop-d': { pins: ['D', 'CLK', 'Q', 'Qbar'], libId: '74xx:74LS74' },
-  'flip-flop-t': { pins: ['T', 'CLK', 'Q', 'Qbar'], libId: 'CircuitMuse:T_FF' },
+  // The 74HC112 package has pins the T flip-flop does not model: full package.
+  'flip-flop-t': { pins: ['T', 'CLK', 'Q', 'Qbar'], libId: 'CircuitMuse:flip-flop-t', box: true },
   'flip-flop-jk': { pins: ['J', 'K', 'CLK', 'Q', 'Qbar'], libId: 'CircuitMuse:JK_FF' },
   'ic-74hc00': { pins: QUAD, libId: '74xx:74HC00' },
   'ic-74hc02': { pins: QUAD, libId: 'CircuitMuse:74HC02' },
@@ -107,15 +109,19 @@ describe('schematic symbols — common parts', () => {
       expect(nl.warnings).toEqual([]);
       const part = nl.parts.find((p) => p.sourceId === 'p0')!;
       expect(part.libId).toBe(spec.libId);
-      expect(part.kicadSymbol).not.toMatch(/^Connector_Generic:/);
-      // Pin count matches the element; every element pin owns exactly one
-      // symbol pin and is on a net.
-      expect(part.symbol.pins.length).toBe(spec.pins.length);
+      if (!spec.box) expect(part.kicadSymbol).not.toMatch(/^Connector_Generic:/);
+      // Pin count matches the element plus the package's supply pins (VCC /
+      // GND added so a PCB powers the chip); every element pin owns exactly
+      // one symbol pin and is on a net.
+      const added = part.symbol.pins.filter((p) => p.type === 'power_in' && !spec.pins.includes(p.name)).length;
+      if (!spec.box) expect(part.symbol.pins.length - added).toBe(spec.pins.length);
       expect(part.pins.map((p) => p.number)).toEqual(part.symbol.pins.map((p) => p.number));
-      expect(new Set(part.symbol.pins.map((p) => p.number)).size).toBe(spec.pins.length);
+      expect(new Set(part.symbol.pins.map((p) => p.number)).size).toBe(part.symbol.pins.length);
       for (const pin of spec.pins) {
         const owners = part.pins.filter((p) => p.circuitPins.includes(pin));
-        expect(owners.length, `${meta}.${pin}`).toBe(1);
+        // A full package can tie one element pin to two pads (T flip-flop on a 74HC112: J and K).
+        if (spec.box) expect(owners.length, `${meta}.${pin}`).toBeGreaterThanOrEqual(1);
+        else expect(owners.length, `${meta}.${pin}`).toBe(1);
         expect(owners[0].net, `${meta}.${pin}`).toBeTruthy();
       }
       // Pin ends on the 1.27 mm grid; the lib symbol is a valid S-expression.

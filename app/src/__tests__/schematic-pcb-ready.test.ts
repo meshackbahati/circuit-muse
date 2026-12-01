@@ -64,14 +64,28 @@ describe('KiCad export is PCB ready — every example', () => {
         const pinout = part.kind === 'board' ? BOARD_PINOUTS[part.type] : partPinout(part.type);
         const wired = part.pins.flatMap((p) => p.circuitPins);
         const byNumber = [...part.pins].sort((a, b) => Number(a.number) - Number(b.number));
-        if (pinout && matchPads(pinout, wired)) {
+        if (pinout && part.symbol && !part.libId.startsWith(`CircuitMuse:${part.type}`) && part.kind !== 'board') {
+          // A drawn symbol (gate, op-amp…) numbered like the package pads.
+          expect(part.footprint, `${ex.id} ${part.ref}`).toBe(pinout.footprint);
+          for (const p of part.pins) {
+            const pad = pinout.pads.find((x) => x.number === p.number);
+            expect(pad, `${ex.id} ${part.ref} pin ${p.number}`).toBeTruthy();
+          }
+        } else if (pinout && matchPads(pinout, wired)) {
           expect(part.footprint, `${ex.id} ${part.ref}`).toBe(pinout.footprint);
           expect(byNumber.map((p) => `${p.number}:${p.name}`), `${ex.id} ${part.ref}`).toEqual(
             pinout.pads.map((pad) => `${pad.number}:${pad.name}`),
           );
         } else {
           expect(part.footprint, `${ex.id} ${part.ref}`).toBe(headerFootprint(part.pins.length));
-          expect(part.pins.map((p) => p.number)).toEqual(part.pins.map((_, i) => String(i + 1)));
+          if (part.symbol && !part.libId.startsWith(`CircuitMuse:${part.type}`)) {
+            // A drawn symbol with its own fixed numbering (e.g. a 7-segment's
+            // real pinout) on a header: numbers 1..n, each used once.
+            const nums = part.pins.map((p) => Number(p.number)).sort((a, b) => a - b);
+            expect(nums, `${ex.id} ${part.ref}`).toEqual(part.pins.map((_, i) => i + 1));
+            continue;
+          }
+          expect(part.pins.map((p) => p.number), `${ex.id} ${part.ref} ${part.type} ${part.libId}`).toEqual(part.pins.map((_, i) => String(i + 1)));
         }
       }
     }

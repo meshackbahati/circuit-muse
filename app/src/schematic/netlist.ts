@@ -37,6 +37,7 @@ import {
   pushButtonSymbol,
   resistorSymbol,
   spdtSymbol,
+  adaptSymbol,
 } from './symbols';
 import {
   BOARD_PINOUTS,
@@ -134,6 +135,8 @@ export interface SchematicNetlist {
 interface PinAlias {
   number: string;
   aliases: string[];
+  /** Supply pad added from the package: tied to this rail when unwired. */
+  implicit?: SupplyRole;
 }
 
 interface PrimitiveSpec {
@@ -204,6 +207,54 @@ function engineering(v: number): string {
 function presetValue(metadataId: string): string | null {
   const m = metadataId.match(/-(\d+[kmunpKMU]?\d*)$/);
   return m ? m[1] : null;
+}
+
+/**
+ * A drawn symbol (gate, op-amp, regulator…) and a real package pinout can
+ * both exist for a part. The symbol only has the pins the app models; the
+ * package has every pad. Keep the drawing but number its pins like the
+ * package pads, add the package's supply pads (VCC/GND, tied to the rails
+ * when unwired, as the simulator powers chips implicitly) and use the
+ * package footprint, so the export is readable and PCB-correct. If a symbol
+ * pin has no matching pad, the part is drawn from the full package instead.
+ * A symbol with no package and no footprint gets a pin header of its size.
+ */
+function choosePrimitive(prim: PrimitiveSpec | null, pkg: Pinout | undefined): PrimitiveSpec | null {
+  if (!prim) return null;
+  if (!pkg) return prim.footprint ? prim : { ...prim, footprint: headerFootprint(prim.pins.length) };
+  const renumber = new Map<string, string>();
+  const used = new Set<string>();
+  for (const pin of prim.pins) {
+    const pad = pkg.pads.find((p) => !used.has(p.number) && p.aliases.some((a) => pin.aliases.includes(a)));
+    if (!pad) return null;
+    used.add(pad.number);
+    renumber.set(pin.number, pad.number);
+  }
+  const extra = pkg.pads
+    .filter((p) => !used.has(p.number) && p.supply)
+    .map((p) => ({ number: p.number, name: p.name, role: p.supply as SupplyRole }));
+  // A pad that is neither modelled nor a supply/no-connect: the drawing
+  // would leave a real pin floating, so use the full package.
+  if (pkg.pads.some((p) => !used.has(p.number) && !p.supply && !p.nc)) return null;
+  const supplyOf = (n: string) => pkg.pads.find((p) => p.number === n)?.supply;
+  // Already matching (numbers, nothing to add): keep the library symbol as is.
+  const same = extra.length === 0 && prim.pins.every((p) => renumber.get(p.number) === p.number);
+  if (same) {
+    return {
+      ...prim,
+      footprint: pkg.footprint,
+      pins: prim.pins.map((p) => ({ ...p, implicit: supplyOf(p.number) })),
+    };
+  }
+  return {
+    ...prim,
+    footprint: pkg.footprint,
+    symbol: () => adaptSymbol(prim.symbol(), renumber, extra),
+    pins: [
+      ...prim.pins.map((p) => ({ ...p, number: renumber.get(p.number)!, implicit: supplyOf(renumber.get(p.number)!) })),
+      ...extra.map((e) => ({ number: e.number, aliases: [e.name], implicit: e.role })),
+    ],
+  };
 }
 
 function primitiveFor(metadataId: string): PrimitiveSpec | null {
@@ -312,12 +363,17 @@ function primitiveFor(metadataId: string): PrimitiveSpec | null {
   }
   if (/^bjt-/.test(id)) {
     const pnp = /2n3906|bc557|2n2907|tip42|pnp/.test(id);
+    // Real package pin order, pad 1 first. TO-92 2N2222/2N3904/2N3906 are
+    // E-B-C, BC547/BC557 are C-B-E, the TO-3 2N3055 is B, E and the case
+    // (pad 3) is the collector. Generic parts use the 2N3904 order.
+    const order = /2n3055/.test(id) ? 'BEC' : /bc5\d\d/.test(id) ? 'CBE' : 'EBC';
+    const num = (l: string) => String(order.indexOf(l) + 1);
     return {
-      symbol: () => bjtSymbol(pnp),
+      symbol: () => bjtSymbol(pnp, order),
       pins: [
-        { number: '1', aliases: ['B'] },
-        { number: '2', aliases: ['C'] },
-        { number: '3', aliases: ['E'] },
+        { number: num('B'), aliases: ['B'] },
+        { number: num('C'), aliases: ['C'] },
+        { number: num('E'), aliases: ['E'] },
       ],
       ref: 'Q',
       footprint: /2n3055/.test(id) ? TO3_FP : TO92_FP,
@@ -326,12 +382,15 @@ function primitiveFor(metadataId: string): PrimitiveSpec | null {
   }
   if (/^mosfet-/.test(id)) {
     const pmos = /irf9540|fqp27p06|pmos/.test(id);
+    // TO-220 power MOSFETs are G-D-S; the TO-92 2N7000 is S-G-D.
+    const order = /2n7000/.test(id) ? 'SGD' : 'GDS';
+    const num = (l: string) => String(order.indexOf(l) + 1);
     return {
-      symbol: () => mosfetSymbol(pmos),
+      symbol: () => mosfetSymbol(pmos, order),
       pins: [
-        { number: '1', aliases: ['G'] },
-        { number: '2', aliases: ['D'] },
-        { number: '3', aliases: ['S'] },
+        { number: num('G'), aliases: ['G'] },
+        { number: num('D'), aliases: ['D'] },
+        { number: num('S'), aliases: ['S'] },
       ],
       ref: 'Q',
       footprint: /2n7000/.test(id) ? TO92_FP : TO220_FP,
@@ -895,7 +954,7 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
     const props = c.properties ?? {};
     const meta = c.metadataId;
     const wiredPins = wired.get(c.id) ?? [];
-    const prim = primitiveFor(meta);
+    const prim = choosePrimitive(primitiveFor(meta), partPinout(meta));
     if (prim) {
       const covered = new Set(prim.pins.flatMap((p) => p.aliases));
       const unmapped = wiredPins.filter((p) => !covered.has(p));
@@ -917,7 +976,14 @@ export function buildSchematicNetlist(input: SchematicInput): SchematicNetlist {
           rails: railHintsFor(meta, props),
           pins: prim.pins.map((pa) => {
             const sp = sym.pins.find((s) => s.number === pa.number)!;
-            return { number: pa.number, name: sp.name, type: sp.type, aliases: pa.aliases };
+            const wiredHere = pa.aliases.some((a) => wiredPins.includes(a));
+            return {
+              number: pa.number,
+              name: sp.name,
+              type: sp.type,
+              aliases: pa.aliases,
+              ...(pa.implicit && !wiredHere ? { implicit: pa.implicit } : {}),
+            };
           }),
         });
         continue;

@@ -79,7 +79,7 @@ describe('schematic netlist — real examples', () => {
     const { input, nl } = load('an-bjt-common-emitter');
     checkInvariants(input, nl);
     expect(nl.parts.some((p) => p.kind === 'board')).toBe(false);
-    const q = nl.parts.find((p) => p.libId === 'Device:Q_NPN_BCE');
+    const q = nl.parts.find((p) => p.libId === 'Device:Q_NPN_EBC');
     expect(q?.ref).toBe('Q1');
     expect(q!.pins.every((p) => p.net)).toBe(true);
     expect(nl.parts.filter((p) => p.libId === 'Device:R').length).toBeGreaterThanOrEqual(2);

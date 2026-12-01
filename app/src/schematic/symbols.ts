@@ -68,6 +68,45 @@ export interface SymbolDef {
   bbox: { x1: number; y1: number; x2: number; y2: number };
 }
 
+/**
+ * Same drawing with pins renumbered (old number → new) and extra pins
+ * added, e.g. to match a real package pinout. The library id changes to a
+ * CircuitMuse one when the numbering no longer matches the KiCad library.
+ */
+export function adaptSymbol(
+  sym: SymbolDef,
+  renumber: Map<string, string>,
+  extra: Array<{ number: string; name: string; role: 'VCC' | 'GND' }>,
+): SymbolDef {
+  const pins: SymPin[] = sym.pins.map((p) => ({ ...p, number: renumber.get(p.number) ?? p.number }));
+  // Added supply pins keep the KiCad name (its library symbols carry them
+  // in a power unit); only a renumbering makes the library id wrong.
+  const changed = sym.pins.some((p) => (renumber.get(p.number) ?? p.number) !== p.number);
+  const snap = (v: number) => Math.round(v / 2.54) * 2.54;
+  const top = snap(sym.bbox.y2 + 2.54);
+  const bottom = snap(sym.bbox.y1 - 2.54);
+  const cx = snap((sym.bbox.x1 + sym.bbox.x2) / 2);
+  let vcc = 0;
+  let gnd = 0;
+  for (const e of extra) {
+    const i = e.role === 'VCC' ? vcc++ : gnd++;
+    pins.push({
+      number: e.number,
+      name: e.name,
+      x: cx + i * 2.54,
+      y: e.role === 'VCC' ? top : bottom,
+      angle: e.role === 'VCC' ? 270 : 90,
+      length: 2.54,
+      type: 'power_in',
+    });
+  }
+  const libId =
+    changed && !sym.libId.startsWith('CircuitMuse:')
+      ? `CircuitMuse:${sym.libId.split(':')[1]}_pkg`
+      : sym.libId;
+  return { ...sym, libId, pins, bbox: computeBBox(sym.shapes, pins) };
+}
+
 /** Schematic grid. Pin ends are kept on multiples of this. */
 export const GRID = 1.27;
 
@@ -365,14 +404,17 @@ export function spdtSymbol(): SymbolDef {
   });
 }
 
-export function bjtSymbol(pnp: boolean): SymbolDef {
+/** `order` is the package pin order, pad 1 first (e.g. 'EBC' for a TO-92
+ *  2N2222), matching KiCad's Device:Q_NPN_<order> symbols. */
+export function bjtSymbol(pnp: boolean, order = 'BCE'): SymbolDef {
+  const num = (l: string) => String(order.indexOf(l) + 1);
   const arrow: SymShape = pnp
     ? { kind: 'poly', pts: [[1.524, -2.286], [1.016, -1.27], [2.032, -1.778], [1.524, -2.286]], fill: 'outline', width: 0 }
     : { kind: 'poly', pts: [[1.651, -1.651], [2.159, -2.159], [1.651, -2.159], [1.651, -1.651]], fill: 'outline', width: 0 };
   return def({
-    libId: pnp ? 'Device:Q_PNP_BCE' : 'Device:Q_NPN_BCE',
+    libId: `Device:Q_${pnp ? 'PNP' : 'NPN'}_${order}`,
     refPrefix: 'Q',
-    description: pnp ? 'PNP transistor, base/collector/emitter' : 'NPN transistor, base/collector/emitter',
+    description: `${pnp ? 'PNP' : 'NPN'} transistor, pins ${order.split('').join('/')}`,
     shapes: [
       { kind: 'circle', cx: 1.27, cy: 0, r: 2.8194, width: 0.254 },
       { kind: 'poly', pts: [[0.635, 1.905], [0.635, -1.905]], width: 0.508 },
@@ -381,9 +423,9 @@ export function bjtSymbol(pnp: boolean): SymbolDef {
       arrow,
     ],
     pins: [
-      { number: '1', name: 'B', x: -5.08, y: 0, angle: 0, length: 5.715, type: 'input' },
-      { number: '2', name: 'C', x: 2.54, y: 5.08, angle: 270, length: 2.54, type: 'passive' },
-      { number: '3', name: 'E', x: 2.54, y: -5.08, angle: 90, length: 2.54, type: 'passive' },
+      { number: num('B'), name: 'B', x: -5.08, y: 0, angle: 0, length: 5.715, type: 'input' },
+      { number: num('C'), name: 'C', x: 2.54, y: 5.08, angle: 270, length: 2.54, type: 'passive' },
+      { number: num('E'), name: 'E', x: 2.54, y: -5.08, angle: 90, length: 2.54, type: 'passive' },
     ],
     showPinNames: false,
     showPinNumbers: false,
@@ -393,14 +435,17 @@ export function bjtSymbol(pnp: boolean): SymbolDef {
   });
 }
 
-export function mosfetSymbol(pmos: boolean): SymbolDef {
+/** `order` is the package pin order, pad 1 first ('GDS' for TO-220
+ *  power MOSFETs, 'SGD' for a TO-92 2N7000). */
+export function mosfetSymbol(pmos: boolean, order = 'GDS'): SymbolDef {
+  const num = (l: string) => String(order.indexOf(l) + 1);
   const arrow: SymShape = pmos
     ? { kind: 'poly', pts: [[2.286, 0], [1.27, 0.381], [1.27, -0.381], [2.286, 0]], fill: 'outline', width: 0 }
     : { kind: 'poly', pts: [[0.762, 0], [1.778, 0.381], [1.778, -0.381], [0.762, 0]], fill: 'outline', width: 0 };
   return def({
-    libId: pmos ? 'Device:Q_PMOS_GDS' : 'Device:Q_NMOS_GDS',
+    libId: `Device:Q_${pmos ? 'PMOS' : 'NMOS'}_${order}`,
     refPrefix: 'Q',
-    description: pmos ? 'P-MOSFET transistor, gate/drain/source' : 'N-MOSFET transistor, gate/drain/source',
+    description: `${pmos ? 'P' : 'N'}-MOSFET transistor, pins ${order.split('').join('/')}`,
     shapes: [
       { kind: 'circle', cx: 1.651, cy: 0, r: 2.794, width: 0.254 },
       { kind: 'poly', pts: [[0.254, 1.905], [0.254, -1.905]], width: 0.254 },
@@ -413,9 +458,9 @@ export function mosfetSymbol(pmos: boolean): SymbolDef {
       arrow,
     ],
     pins: [
-      { number: '1', name: 'G', x: -5.08, y: 0, angle: 0, length: 5.334, type: 'input' },
-      { number: '2', name: 'D', x: 2.54, y: 5.08, angle: 270, length: 2.54, type: 'passive' },
-      { number: '3', name: 'S', x: 2.54, y: -5.08, angle: 90, length: 2.54, type: 'passive' },
+      { number: num('G'), name: 'G', x: -5.08, y: 0, angle: 0, length: 5.334, type: 'input' },
+      { number: num('D'), name: 'D', x: 2.54, y: 5.08, angle: 270, length: 2.54, type: 'passive' },
+      { number: num('S'), name: 'S', x: 2.54, y: -5.08, angle: 90, length: 2.54, type: 'passive' },
     ],
     showPinNames: false,
     showPinNumbers: false,
