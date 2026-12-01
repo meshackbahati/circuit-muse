@@ -6,11 +6,12 @@ import { useState } from 'react';
 import {
   exportAsVlx,
   exportAsJson,
-  exportAsWokwiZip,
   exportAsHtmlReport,
   triggerDownload,
   safeFilename,
 } from '../../utils/exportFormats';
+import { buildWokwiExport } from '../../utils/wokwiZip';
+import { buildVlxPayload, announceProjectIo } from '../../utils/vlxFile';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 interface ExportMenuProps {
@@ -32,13 +33,20 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({ onClose }) => {
           break;
         }
         case 'json': {
-          const blob = exportAsJson();
+          const blob = exportAsJson(name);
           triggerDownload(blob, safeFilename(name, 'json'));
           break;
         }
         case 'zip': {
-          const blob = await exportAsWokwiZip(name);
+          const { blob, warnings } = await buildWokwiExport(buildVlxPayload({ name }));
           triggerDownload(blob, safeFilename(name, 'zip'));
+          if (warnings.length) {
+            announceProjectIo({
+              kind: 'warning',
+              title: `Exported ${safeFilename(name, 'zip')}, but Wokwi can't hold everything`,
+              warnings,
+            });
+          }
           break;
         }
         case 'html': {
@@ -58,6 +66,12 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({ onClose }) => {
       onClose();
     } catch (err) {
       console.error('Export failed:', err);
+      announceProjectIo({
+        kind: 'error',
+        title: `Export failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      // Close so the notice under the overlay is visible.
+      onClose();
     } finally {
       setExporting(null);
     }

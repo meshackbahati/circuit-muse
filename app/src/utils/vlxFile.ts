@@ -361,8 +361,41 @@ export function normalizeProjectPayload(
   });
 
   // ── Wires ──
+  // A wire whose endpoint is broken or names a part that isn't in the file
+  // would float on the canvas (or confuse the simulator), so it is dropped
+  // and reported instead of failing the whole import.
+  const partIds = new Set<string>([...boardIds, ...components.map((c) => c.id)]);
+  const warnings: string[] = [];
+  let malformedWires = 0;
+  const danglingIds: string[] = [];
+  const validWires = rawWires.filter((w) => {
+    if (!isPlainObject(w) || !isPlainObject(w.start) || !isPlainObject(w.end)) {
+      malformedWires++;
+      return false;
+    }
+    const a = w.start.componentId;
+    const b = w.end.componentId;
+    if (typeof a !== 'string' || typeof b !== 'string') {
+      malformedWires++;
+      return false;
+    }
+    const missing = [a, b].filter((id) => !partIds.has(id));
+    if (missing.length) {
+      danglingIds.push(...missing);
+      return false;
+    }
+    return true;
+  });
+  if (malformedWires) warnings.push(`${malformedWires} broken wire(s) were skipped.`);
+  if (danglingIds.length) {
+    const ids = [...new Set(danglingIds)];
+    const shown = ids.slice(0, 5).map((id) => `"${id}"`).join(', ');
+    warnings.push(
+      `${rawWires.length - validWires.length - malformedWires} wire(s) pointed at parts that are not in the file (${shown}${ids.length > 5 ? ` and ${ids.length - 5} more` : ''}) and were skipped.`,
+    );
+  }
   const wireIds = new Set<string>();
-  const wires: Wire[] = rawWires.map((w, i) => {
+  const wires: Wire[] = validWires.map((w, i) => {
     if (!isPlainObject(w)) throw new VlxParseError(`Wire #${i + 1} is not an object.`);
     let id = typeof w.id === 'string' && w.id ? w.id : `wire-import-${i}`;
     while (wireIds.has(id)) id = `${id}-dup`;
@@ -411,7 +444,61 @@ export function normalizeProjectPayload(
       (u): u is UploadedFile => isPlainObject(u) && typeof u.id === 'string' && typeof u.name === 'string',
     );
   }
+  if (warnings.length) payloadWarnings.set(payload, warnings);
   return payload;
+}
+
+// Non-fatal problems found while normalising a payload (e.g. wires to parts
+// that don't exist). Kept beside the payload, not in it, so they are never
+// written back into a saved file.
+const payloadWarnings = new WeakMap<VlxPayload, string[]>();
+
+/** Warnings `normalizeProjectPayload` found for `payload` (returned once). */
+export function takePayloadWarnings(payload: VlxPayload): string[] {
+  const list = payloadWarnings.get(payload) ?? [];
+  payloadWarnings.delete(payload);
+  return list;
+}
+
+// ── Telling the user about import / export results ──────────────────────────
+
+/** Window event carrying a ProjectIoNotice; the editor toolbar shows it. */
+export const PROJECT_IO_NOTICE_EVENT = 'circuit-muse:project-io-notice';
+
+export interface ProjectIoNotice {
+  kind: 'success' | 'warning' | 'error';
+  /** One-line summary, e.g. "Imported blink.zip". */
+  title: string;
+  /** Details the user should read (skipped wires, dropped boards…). */
+  warnings?: string[];
+  /** Libraries the imported project declares; the toolbar offers to install them. */
+  libraries?: string[];
+}
+
+/**
+ * Show an import/export result to the user. The editor toolbar listens for
+ * PROJECT_IO_NOTICE_EVENT and renders it; when nothing handles the event
+ * (no editor on screen) problems fall back to a native alert so they are
+ * never lost. Returns true when the toolbar showed it.
+ */
+export function announceProjectIo(notice: ProjectIoNotice): boolean {
+  if (typeof window === 'undefined') return false;
+  const event = new CustomEvent<ProjectIoNotice>(PROJECT_IO_NOTICE_EVENT, {
+    detail: notice,
+    cancelable: true,
+  });
+  window.dispatchEvent(event);
+  if (event.defaultPrevented) return true;
+  const details = notice.warnings ?? [];
+  if (notice.kind !== 'success' || details.length) {
+    const text = [notice.title, ...details.map((w) => `• ${w}`)].join('\n');
+    try {
+      window.alert(text);
+    } catch {
+      console.warn(text);
+    }
+  }
+  return false;
 }
 
 /** Parse JSON text into a validated payload. Throws VlxParseError. */

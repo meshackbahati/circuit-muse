@@ -335,7 +335,6 @@ describe('bad files fail clearly and leave the project untouched', () => {
     ['newer version', () => textFile(JSON.stringify({ format: 'circuit-muse-project', version: 99, boards: [], fileGroups: {}, components: [], wires: [] }), 'a.vlx'), /version 99/],
     ['unknown board kind', () => textFile(JSON.stringify({ format: 'circuit-muse-project', version: 1, boards: [{ id: 'q', boardKind: 'quantum-board', x: 0, y: 0 }], fileGroups: {}, components: [], wires: [] }), 'a.vlx'), /quantum-board/],
     ['component without id', () => textFile(JSON.stringify({ format: 'circuit-muse-project', version: 1, boards: [], fileGroups: {}, components: [{ metadataId: 'led' }], wires: [] }), 'a.vlx'), /Component #1/],
-    ['wire without endpoints', () => textFile(JSON.stringify({ format: 'circuit-muse-project', version: 1, boards: [], fileGroups: {}, components: [], wires: [{ id: 'w' }] }), 'a.vlx'), /Wire #1/],
     ['random JSON', () => textFile('[1,2,3]', 'a.json'), /not a JSON object/],
     ['not a zip', () => textFile(notZip, 'a.zip'), /not a valid \.zip/],
     ['zip without diagram.json', async () => {
@@ -483,7 +482,9 @@ describe('Wokwi .zip interoperability', () => {
     const led = s.components.find((c) => c.id === 'led1')!;
     expect(led).toMatchObject({ x: 170, y: -10, properties: { color: 'red', rotation: 90 } });
     expect(s.wires).toHaveLength(3);
-    expect(s.wires[0]).toMatchObject({ start: { componentId: 'esp32', pinName: 'D2' }, end: { componentId: 'led1', pinName: 'A' } });
+    // Wokwi's "D2" is our element's pin "2".
+    expect(s.wires[0]).toMatchObject({ start: { componentId: 'esp32', pinName: '2' }, end: { componentId: 'led1', pinName: 'A' } });
+    expect(s.wires[2].end).toEqual({ componentId: 'esp32', pinName: '21' });
     expect(s.wires[1].end).toEqual({ componentId: resistor.id, pinName: '1' });
     expect(s.wires[2].start.pinName).toBe('DATA'); // ssd1306 alias
     expect(s.fileGroups['group-esp32'].map((f) => f.name)).toEqual(['sketch.ino', 'helpers.h']);
