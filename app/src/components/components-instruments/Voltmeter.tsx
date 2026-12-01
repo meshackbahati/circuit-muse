@@ -18,6 +18,7 @@ interface VoltmeterProps {
 
 export function Voltmeter({ id }: VoltmeterProps) {
   const nodeVoltages = useElectricalStore((s) => s.nodeVoltages);
+  const solvedPinNets = useElectricalStore((s) => s.pinNetMap);
   const converged = useElectricalStore((s) => s.converged);
   const error = useElectricalStore((s) => s.error);
   const timeWaveforms = useElectricalStore((s) => s.timeWaveforms);
@@ -37,7 +38,11 @@ export function Voltmeter({ id }: VoltmeterProps) {
         pinName: pin,
       })),
     );
-    const netLookup = buildPinNetLookup(wires, groundPins, vccPins);
+    const localLookup = buildPinNetLookup(wires, groundPins, vccPins);
+    // Prefer the solver's own pin → net map (it knows about nets the local
+    // rebuild can't see, e.g. a board-less battery − used as ground).
+    const netLookup = (componentId: string, pinName: string) =>
+      solvedPinNets.get(`${componentId}:${pinName}`) ?? localLookup(componentId, pinName);
     return readVoltmeter(
       { id, metadataId: 'instr-voltmeter', properties: {} },
       netLookup,
@@ -54,7 +59,7 @@ export function Voltmeter({ id }: VoltmeterProps) {
       },
       timeWaveforms,
     );
-  }, [nodeVoltages, wires, boards, id, converged, error, timeWaveforms]);
+  }, [nodeVoltages, solvedPinNets, wires, boards, id, converged, error, timeWaveforms]);
 
   const color = reading.stale ? '#666' : '#ffa500';
   const height = reading.ac ? 78 : 60;

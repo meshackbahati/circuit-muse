@@ -64,6 +64,8 @@ export interface ElectricalSnapshot {
   timeWaveforms?: TimeWaveforms;
   /** Convergence warnings from the solver. */
   warnings: string[];
+  /** The netlist that produced this result (empty until the first solve). */
+  netlist?: string;
 }
 
 /** What the service needs from the scheduler. */
@@ -127,6 +129,7 @@ export class CircuitSimulationService {
     nets: string[];
     voltageSources: string[];
     analysisKind: 'op' | 'tran' | 'ac';
+    netlist?: string;
   } | null = null;
 
   /** Set by `stop()`. Once true, `tick()` and `handleMcuEdge()`
@@ -328,6 +331,7 @@ export class CircuitSimulationService {
       nets,
       voltageSources,
       analysisKind: input.analysis.kind,
+      netlist,
     };
     this.publishFromLastResult();
   }
@@ -382,6 +386,7 @@ export class CircuitSimulationService {
       analysisMode: ctx.analysisKind,
       timeWaveforms,
       warnings: result.warnings,
+      netlist: ctx.netlist,
     });
   }
 

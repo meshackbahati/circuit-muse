@@ -128,7 +128,13 @@ export const ComponentPickerModal: React.FC<ComponentPickerModalProps> = ({
     let components = searchQuery ? registry.search(searchQuery) : registry.getAllComponents();
 
     if (selectedCategory !== 'all') {
-      components = components.filter((c) => c.category === selectedCategory);
+      // The Basic circuits tab also shows older parts that belong in the
+      // school kit (9 V battery, slide switch, meters) via their tag.
+      components = components.filter(
+        (c) =>
+          c.category === selectedCategory ||
+          (selectedCategory === 'basic' && c.tags?.includes('basic circuits')),
+      );
     }
 
     return components;

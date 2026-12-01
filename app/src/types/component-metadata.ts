@@ -17,6 +17,7 @@ export type ComponentCategory =
   | 'logic'
   | 'analog'
   | 'electromech'
+  | 'basic'
   | 'other';
 
 export interface PropertyDescriptor {

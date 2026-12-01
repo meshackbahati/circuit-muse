@@ -18,6 +18,7 @@ import { useElectricalStore } from '../store/useElectricalStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { buildProjectSdImage, decodeSdFiles } from '../utils/sdCardFiles';
 import { PartSimulationRegistry } from '../simulation/parts';
+import { BASIC_INTERACTIVE_TAGS } from './circuit-components/basicInteractiveTags';
 import { isBoardComponent, boardPinToNumber } from '../utils/boardPinMapping';
 import {
   createDefaultPinResolver,
@@ -361,7 +362,8 @@ export const DynamicComponent: React.FC<DynamicComponentProps> = ({
           tag === 'wokwi-analog-joystick' ||
           tag === 'wokwi-ky-040' ||
           tag === 'wokwi-membrane-keypad' ||
-          tag === 'wokwi-rotary-dialer');
+          tag === 'wokwi-rotary-dialer' ||
+          BASIC_INTERACTIVE_TAGS.has(tag));
       if (ownsPointer) {
         // Let the wokwi component own this pointerdown.
         return;

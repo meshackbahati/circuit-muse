@@ -162,7 +162,7 @@ export class ComponentRegistry {
         properties: [],
         defaultValues: {},
         pinCount: 2,
-        tags: ['voltmeter', 'meter', 'probe', 'instrument', 'spice', 'multimeter', 'dmm'],
+        tags: ['voltmeter', 'meter', 'probe', 'instrument', 'spice', 'multimeter', 'dmm', 'basic circuits'],
       });
       data.components.push({
         id: 'instr-ammeter',
@@ -176,7 +176,7 @@ export class ComponentRegistry {
         properties: [],
         defaultValues: {},
         pinCount: 2,
-        tags: ['ammeter', 'meter', 'probe', 'instrument', 'spice', 'current', 'multimeter', 'dmm'],
+        tags: ['ammeter', 'meter', 'probe', 'instrument', 'spice', 'current', 'multimeter', 'dmm', 'basic circuits'],
       });
 
       // Custom Chip — user-supplied WASM compiled from C. Pin layout is
@@ -340,6 +340,7 @@ export class ComponentRegistry {
       logic: 'Logic Gates',
       analog: 'Analog',
       electromech: 'Electromechanical',
+      basic: 'Basic circuits',
       other: 'Other',
     };
     return displayNames[category] || category;

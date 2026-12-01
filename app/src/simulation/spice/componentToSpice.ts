@@ -16,6 +16,7 @@ import type { ComponentForSpice } from './types';
 import { parseValueWithUnits } from './valueParser';
 import { LM358_SUBCKT } from './models/lm358Subckt';
 import { getChipDrivenPins } from '../customChips/chipPinDrives';
+import { BASIC_CIRCUIT_MAPPERS } from './basicCircuitModel';
 
 export interface SpiceEmission {
   /** One or more netlist lines (without trailing newline). */
@@ -1249,6 +1250,10 @@ for (const [presetId, baseId] of Object.entries(PASSIVE_PRESETS)) {
 // canvas gets a null mapping → no R_ldr / R_pull emitted → A0 net
 // floats → analogRead returns 0 even though the divider should solve.
 MAPPERS['photoresistor-sensor'] = MAPPERS['photoresistor'];
+
+// Basic-electricity kit (cells, bulbs, switches, fuse, rheostat, motor, …).
+// Models live in basicCircuitModel.ts so this file stays manageable.
+Object.assign(MAPPERS, BASIC_CIRCUIT_MAPPERS);
 
 /**
  * Public entry: map one CircuitMuse component to SPICE cards.
