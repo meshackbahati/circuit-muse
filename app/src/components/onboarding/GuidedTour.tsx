@@ -73,13 +73,25 @@ const STEPS: TourStep[] = [
   {
     target: '[data-tour="scope"]',
     title: 'Oscilloscope',
-    body: 'Watch the signal on any pin over time, with frequency and duty cycle readouts.',
+    body: 'Probe any point of the circuit, even with no board: volts and time per division, measurements, cursors, and CSV or PNG export.',
   },
   {
     since: 3,
     target: '.schematic-toggle',
     title: 'Schematic view',
     body: 'See the circuit as a schematic, drawn automatically from your wiring. Export it to KiCad to design a PCB.',
+  },
+  {
+    since: 4,
+    target: '.pcb-toggle',
+    title: 'PCB design',
+    body: 'Turn the circuit into a printed circuit board: parts are placed for you, tracks can be drawn or autorouted, and the board exports as Gerbers to order it, as 1:1 print pages to etch it at home, or to KiCad.',
+  },
+  {
+    since: 4,
+    target: '.add-component-btn',
+    title: 'Basic circuits',
+    body: 'The Basic circuits tab holds cells, bulbs, switches, fuses, motors, a rheostat, a solar cell and meters. These circuits run with no board: build one and press Run.',
   },
   {
     target: '[data-tour="sound"]',
