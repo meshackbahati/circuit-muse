@@ -45,7 +45,7 @@ function hasCopper(design: PcbDesign, layer: CopperLayer): boolean {
 /** One page: the board drawing at 1:1 inside an <svg> sized in mm. */
 function boardSvg(design: PcbDesign, inner: string, mirror: boolean): string {
   const { w: W, h: H } = design.layout.board;
-  const vw = Math.max(W, BAR) + MARGIN * 2;
+  const vw = Math.max(W, BAR + 16) + MARGIN * 2;
   const vh = H + MARGIN * 2 + 12;
   const flip = mirror ? `transform="translate(${n(MARGIN * 2 + W)} 0) scale(-1 1)"` : '';
   const barY = H + MARGIN * 2 + 4;
@@ -56,7 +56,7 @@ function boardSvg(design: PcbDesign, inner: string, mirror: boolean): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(vw)}mm" height="${n(vh)}mm" viewBox="0 0 ${n(vw)} ${n(vh)}">
 <g ${flip}><g transform="translate(${MARGIN} ${MARGIN})">${inner}</g></g>
 <g class="scale"><line x1="${MARGIN}" y1="${barY}" x2="${MARGIN + BAR}" y2="${barY}" stroke="#000" stroke-width="0.4"/>${ticks}
-<text x="${MARGIN + BAR + 2}" y="${barY + 1.2}" font-size="3" font-family="sans-serif">50 mm — measure this to check the print scale</text></g>
+<text x="${MARGIN + BAR + 2}" y="${barY + 1.2}" font-size="3" font-family="sans-serif">50 mm</text></g>
 </svg>`;
 }
 

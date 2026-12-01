@@ -192,13 +192,28 @@ describe.skipIf(!kicadCli)('kicad-cli accepts the board', () => {
       execFileSync(kicadCli, ['pcb', 'drc', '--format', 'json', '--severity-error', '-o', report, file], { stdio: 'pipe' });
       const drc = JSON.parse(readFileSync(report, 'utf8')) as {
         violations: Array<{ type: string; description: string }>;
-        unconnected_items: unknown[];
+        unconnected_items: Array<{ items: Array<{ description: string }> }>;
       };
       const serious = drc.violations.filter((v) =>
         ['clearance', 'shorting_items', 'tracks_crossing', 'hole_clearance', 'copper_edge_clearance', 'track_dangling', 'via_dangling'].includes(v.type),
       );
       expect(serious, JSON.stringify(serious.slice(0, 3))).toEqual([]);
-      expect(drc.unconnected_items).toHaveLength(0);
+      // Only pins of one plugged-in board (joined on the board itself) may
+      // show as unconnected in KiCad.
+      const joined = new Set<string>(); // "REF|net" with 2+ pads on one module
+      for (const part of design.parts.filter((p) => p.module)) {
+        const count = new Map<string, number>();
+        for (const p of part.pads) if (p.net) count.set(p.net, (count.get(p.net) ?? 0) + 1);
+        for (const [net, c] of count) if (c > 1) joined.add(`${part.ref}|${net}`);
+      }
+      const open = drc.unconnected_items.filter(
+        (u) =>
+          !u.items.some((it) => {
+            const m = it.description.match(/\[(.+?)\] of (\S+)$/);
+            return !!m && joined.has(`${m[2]}|${m[1]}`);
+          }),
+      );
+      expect(open, JSON.stringify(open.slice(0, 2))).toHaveLength(0);
 
       // KiCad's own Gerber export of our board: same pads at the same places.
       const out = join(dir, 'g');

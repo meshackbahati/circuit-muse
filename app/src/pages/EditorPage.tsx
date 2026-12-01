@@ -20,6 +20,8 @@ const RaspberryPiWorkspace = lazy(() =>
 );
 // Schematic view is only loaded when the user opens it (2 GB RAM targets).
 const SchematicView = lazy(() => import('../schematic/SchematicView'));
+// PCB designer, same lazy loading.
+const PcbView = lazy(() => import('../pcb/PcbView'));
 import { CompilationConsole } from '../components/editor/CompilationConsole';
 import { SimulatorCanvas } from '../components/simulator/SimulatorCanvas';
 import { SerialMonitor } from '../components/simulator/SerialMonitor';
@@ -98,6 +100,7 @@ export const EditorPage: React.FC = () => {
   const setViewMode = useEditorStore((s) => s.setViewMode);
   // Schematic overlay on the circuit pane (desktop only).
   const [schematicOpen, setSchematicOpen] = useState(false);
+  const [pcbOpen, setPcbOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const resizingRef = useRef(false);
   const serialMonitorOpen = useSimulatorStore((s) => s.serialMonitorOpen);
@@ -572,6 +575,7 @@ export const EditorPage: React.FC = () => {
             onClick={() => {
               const next = !schematicOpen;
               setSchematicOpen(next);
+              if (next) setPcbOpen(false);
               if (next && viewMode === 'code') setViewMode('both');
             }}
             aria-pressed={schematicOpen}
@@ -605,6 +609,50 @@ export const EditorPage: React.FC = () => {
               <path d="M2 12h4l2-4 3 8 3-8 2 4h6" />
             </svg>
             <span className="tb-label">{t('editor.shell.schematic')}</span>
+          </button>
+          <button
+            type="button"
+            className="pcb-toggle"
+            onClick={() => {
+              const next = !pcbOpen;
+              setPcbOpen(next);
+              if (next) setSchematicOpen(false);
+              if (next && viewMode === 'code') setViewMode('both');
+            }}
+            aria-pressed={pcbOpen}
+            title={t('editor.shell.pcbHint')}
+            style={{
+              background: pcbOpen ? '#0e639c' : '#252526',
+              color: pcbOpen ? 'white' : '#aaa',
+              border: '1px solid #3c3c3c',
+              borderRadius: 4,
+              height: 28,
+              padding: '0 10px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              alignSelf: 'center',
+              cursor: 'pointer',
+              fontSize: 12,
+              fontFamily: 'inherit',
+            }}
+          >
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8" cy="8" r="1.5" />
+              <circle cx="16" cy="16" r="1.5" />
+              <path d="M9.5 8H13l3 3v3.5" />
+            </svg>
+            <span>{t('editor.shell.pcb')}</span>
           </button>
           {/* ── Hamburger menu + Action buttons ── */}
           <div style={{ display: 'flex', gap: 2, marginLeft: 8, alignItems: 'center', position: 'relative' }}>
@@ -860,6 +908,11 @@ export const EditorPage: React.FC = () => {
             {schematicOpen && !isMobile && (
               <Suspense fallback={null}>
                 <SchematicView onClose={() => setSchematicOpen(false)} />
+              </Suspense>
+            )}
+            {pcbOpen && !isMobile && (
+              <Suspense fallback={null}>
+                <PcbView onClose={() => setPcbOpen(false)} />
               </Suspense>
             )}
           </div>

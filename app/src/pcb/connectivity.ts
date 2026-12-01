@@ -3,7 +3,8 @@
  *
  * Items of the same net that touch on a shared copper layer are connected;
  * pads with the same number on one part (a push button's paired legs, the
- * TO-3 case holes) are connected inside the part. What is left unconnected
+ * TO-3 case holes) are connected inside the part, and so are the pins of
+ * one net on a plugged-in board (an Arduino's GND pins). What is left unconnected
  * is shown as the ratsnest: a minimum spanning tree between the copper
  * islands of each net (thin straight lines).
  */
@@ -104,7 +105,7 @@ function analyze(design: PcbDesign): Analysis {
         if (a.kind === 'pad' && b.kind === 'pad') {
           const pa = design.pads[a.index];
           const pb = design.pads[b.index];
-          if (pa.part === pb.part && pa.number === pb.number) {
+          if (pa.part === pb.part && (pa.number === pb.number || design.parts[pa.part].module)) {
             uf.union(i, j);
             continue;
           }
@@ -119,7 +120,7 @@ function analyze(design: PcbDesign): Analysis {
         const b = items[list[y]];
         if (b.kind !== 'pad') continue;
         const pb = design.pads[b.index];
-        if (pa.part === pb.part && pa.number === pb.number) uf.union(i, list[y]);
+        if (pa.part === pb.part && (pa.number === pb.number || design.parts[pa.part].module)) uf.union(i, list[y]);
       }
     }
   }

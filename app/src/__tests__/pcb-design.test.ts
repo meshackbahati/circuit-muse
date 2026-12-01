@@ -73,7 +73,7 @@ describe('ratsnest', () => {
       const key = (x: number, y: number) => pads.findIndex((p) => Math.abs(design.pads[p].x - x) < 1e-6 && Math.abs(design.pads[p].y - y) < 1e-6);
       pads.forEach((a, i) =>
         pads.forEach((b, j) => {
-          if (design.pads[a].part === design.pads[b].part && design.pads[a].number === design.pads[b].number) parent[find(i)] = find(j);
+          if (design.pads[a].part === design.pads[b].part && (design.pads[a].number === design.pads[b].number || design.parts[design.pads[a].part].module)) parent[find(i)] = find(j);
         }),
       );
       for (const r of conn.ratsnest.filter((l) => l.net === net)) {

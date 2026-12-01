@@ -22,6 +22,8 @@ i18n.use(initReactI18next).init({
         "editor.shell.viewMode": "View mode",
         "editor.shell.schematic": "Schematic",
         "editor.shell.schematicHint": "Show the circuit as a schematic (export to KiCad from there)",
+        "editor.shell.pcb": "PCB",
+        "editor.shell.pcbHint": "Design a printed circuit board from this circuit: route it, then export Gerbers, KiCad or a print for home etching",
         "editor.toolbar.languageMode": "Language Mode",
         "editor.toolbar.compile": "Compile",
         "editor.toolbar.compile.addBoard": "Add a board to compile",

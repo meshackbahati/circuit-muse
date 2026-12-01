@@ -6,6 +6,10 @@
  *
  * KiCad angles are counter-clockwise; ours are clockwise (y down), so the
  * written angle is 360 - rot.
+ *
+ * Pins of one net on a plugged-in board (an Arduino's GND pins) are joined
+ * on the board itself; KiCad 8 has no way to say so in a footprint, so
+ * KiCad shows a ratsnest line between them that needs no track.
  */
 import { num, partUuid, q, uuidFrom } from '../schematic/kicad';
 import type { FpPad, PcbDesign, PcbPart } from './types';

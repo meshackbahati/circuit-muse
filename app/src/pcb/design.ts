@@ -33,6 +33,7 @@ export interface PartSource {
   footprint: Footprint;
   /** Pad number → net name ('' when unconnected). */
   padNet: Map<string, string>;
+  module: boolean;
 }
 
 const fpCache = new Map<string, Footprint>();
@@ -58,7 +59,7 @@ export function partSources(nl: SchematicNetlist): { parts: PartSource[]; warnin
     }
     const padNet = new Map<string, string>();
     for (const pin of p.pins) if (pin.net && !padNet.get(pin.number)) padNet.set(pin.number, pin.net);
-    return { ref: p.ref, value: p.value, sourceId: p.sourceId, footprint: fp, padNet };
+    return { ref: p.ref, value: p.value, sourceId: p.sourceId, footprint: fp, padNet, module: p.kind === 'board' };
   });
   return { parts, warnings };
 }
@@ -134,6 +135,7 @@ export function buildDesign(nl: SchematicNetlist, layout: PcbLayout): PcbDesign 
       place,
       box: placedBox(src.footprint, place),
       pads: pp,
+      module: src.module,
     });
     pads.push(...pp);
   });

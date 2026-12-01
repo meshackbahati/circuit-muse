@@ -143,6 +143,11 @@ export interface PcbPart {
   /** Courtyard in board coordinates. */
   box: { x1: number; y1: number; x2: number; y2: number };
   pads: PlacedPad[];
+  /**
+   * A plugged-in board (Arduino, Pico, ESP32 module…): its pins of one net
+   * are already joined on the module, so they need no track between them.
+   */
+  module: boolean;
 }
 
 export interface PcbNet {
