@@ -95,6 +95,12 @@ jobs:
           npm install
           npm run build -- --mode desktop
 
+      # The target directory is restored from cache, so it can still hold
+      # installers from an earlier release. Remove them before building,
+      # otherwise the upload globs publish both versions.
+      - name: Remove cached bundles from earlier releases
+        run: node -e "require('fs').rmSync('src-tauri/target/release/bundle',{recursive:true,force:true})"
+
       - name: Build Tauri
         working-directory: src-tauri
         env:
@@ -172,6 +178,12 @@ jobs:
           npm install
           npm run build -- --mode desktop
 
+      # The target directory is restored from cache, so it can still hold
+      # installers from an earlier release. Remove them before building,
+      # otherwise the upload globs publish both versions.
+      - name: Remove cached bundles from earlier releases
+        run: node -e "require('fs').rmSync('src-tauri/target/release/bundle',{recursive:true,force:true})"
+
       - name: Build Tauri (RPM only)
         working-directory: src-tauri
         run: cargo tauri build --bundles rpm
@@ -244,6 +256,12 @@ jobs:
         run: |
           npm install
           npm run build -- --mode desktop
+
+      # The target directory is restored from cache, so it can still hold
+      # installers from an earlier release. Remove them before building,
+      # otherwise the upload globs publish both versions.
+      - name: Remove cached bundles from earlier releases
+        run: node -e "require('fs').rmSync('src-tauri/target/release/bundle',{recursive:true,force:true})"
 
       - name: Build Tauri
         working-directory: src-tauri
@@ -323,6 +341,12 @@ jobs:
           npm install
           npm run build -- --mode desktop
 
+      # The target directory is restored from cache, so it can still hold
+      # installers from an earlier release. Remove them before building,
+      # otherwise the upload globs publish both versions.
+      - name: Remove cached bundles from earlier releases
+        run: node -e "require('fs').rmSync('src-tauri/target/release/bundle',{recursive:true,force:true})"
+
       - name: Build Tauri
         working-directory: src-tauri
         run: cargo tauri build
@@ -392,6 +416,12 @@ jobs:
         run: |
           npm install
           npm run build -- --mode desktop
+
+      # The target directory is restored from cache, so it can still hold
+      # installers from an earlier release. Remove them before building,
+      # otherwise the upload globs publish both versions.
+      - name: Remove cached bundles from earlier releases
+        run: node -e "require('fs').rmSync('src-tauri/target/release/bundle',{recursive:true,force:true})"
 
       - name: Build Tauri binary
         working-directory: src-tauri
