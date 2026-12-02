@@ -658,16 +658,8 @@ body,
    The canvas controls (right) do not shrink, so on narrower windows the
    code-side buttons used to slide underneath them. Labels drop to icons in
    two steps (every button keeps its tooltip), the code-side group keeps
-   room for its buttons, and if a very narrow window still cannot fit the
-   bar it scrolls sideways instead of stacking buttons on top of each other. */
-.unified-toolbar {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-.unified-toolbar::-webkit-scrollbar {
-  display: none;
-}
+   room for its buttons. No overflow on the bar itself: a scrolling bar
+   clips the dropdowns (hamburger menu, overflow menu) that open below it. */
 .unified-toolbar > * {
   flex-shrink: 0;
 }
@@ -680,7 +672,7 @@ body,
     display: none;
   }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1440px) {
   .unified-toolbar .tb-label {
     display: none;
   }

@@ -7,6 +7,7 @@
  * space, removed parts disappear, nothing else moves).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, CircleDot, Download, MousePointer2, RotateCw, ShieldAlert, ShieldCheck, Spline, Trash2, Wand2, X } from 'lucide-react';
 import { useSimulatorStore } from '../store/useSimulatorStore';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { buildSchematicNetlist } from '../schematic/netlist';
@@ -335,18 +336,18 @@ export default function PcbView({ onClose }: Props) {
           </span>
         )}
         <span className="pcb-sep" aria-hidden="true" />
-        <div className="pcb-group" role="group" aria-label="Tool">
+        <div className="pcb-seg" role="group" aria-label="Tool">
           {(
             [
-              ['select', 'Select', 'Move parts (drag), R rotates, Delete removes a track (S)'],
-              ['route', 'Route', 'Click a pad, click to bend, click the other pad (X). V = via, Backspace = undo point'],
-              ['via', 'Via', 'Click a track to add a via'],
-            ] as Array<[Tool, string, string]>
-          ).map(([t, label, hint]) => (
+              ['select', 'Select', 'Move parts (drag), R rotates, Delete removes a track (S)', MousePointer2],
+              ['route', 'Route', 'Click a pad, click to bend, click the other pad (X). V = via, Backspace = undo point', Spline],
+              ['via', 'Via', 'Click a track to add a via', CircleDot],
+            ] as Array<[Tool, string, string, typeof Spline]>
+          ).map(([t, label, hint, Icon]) => (
             <button
               key={t}
               type="button"
-              className={`pcb-btn${tool === t ? ' pcb-btn--on' : ''}`}
+              className={`pcb-seg-btn${tool === t ? ' is-on' : ''}`}
               aria-pressed={tool === t}
               title={hint}
               disabled={empty}
@@ -355,16 +356,17 @@ export default function PcbView({ onClose }: Props) {
                 setRoute(null);
               }}
             >
-              {label}
+              <Icon size={14} strokeWidth={2} aria-hidden="true" />
+              <span className="pcb-seg-label">{label}</span>
             </button>
           ))}
         </div>
-        <div className="pcb-group" role="group" aria-label="Copper layer">
+        <div className="pcb-seg" role="group" aria-label="Copper layer">
           {(['F', 'B'] as CopperLayer[]).map((l) => (
             <button
               key={l}
               type="button"
-              className={`pcb-btn pcb-layer pcb-layer--${l}${layer === l ? ' pcb-btn--on' : ''}`}
+              className={`pcb-seg-btn pcb-layer pcb-layer--${l}${layer === l ? ' is-on' : ''}`}
               aria-pressed={layer === l}
               title={`${l === 'F' ? 'Top' : 'Bottom'} copper (L switches)`}
               disabled={empty}
@@ -380,18 +382,22 @@ export default function PcbView({ onClose }: Props) {
         </div>
         {selected?.kind === 'part' && (
           <button type="button" className="pcb-btn" onClick={rotateSelected} title="Rotate the selected part 90° (R)">
+            <RotateCw size={14} strokeWidth={2} aria-hidden="true" />
             Rotate
           </button>
         )}
         {selected && selected.kind !== 'part' && (
           <button type="button" className="pcb-btn" onClick={deleteSelected} title="Delete the selected track or via (Delete)">
+            <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
             Delete
           </button>
         )}
         <span className="pcb-spacer" />
         <div className="pcb-menu-wrap">
           <button type="button" className="pcb-btn" disabled={empty || !!busy} onClick={() => setRouteOpen((v) => !v)} aria-expanded={routeOpen}>
-            Autoroute ▾
+            <Wand2 size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="pcb-btn-label">Autoroute</span>
+            <ChevronDown size={13} strokeWidth={2} aria-hidden="true" className="pcb-chev" />
           </button>
           {routeOpen && (
             <div className="pcb-menu" role="menu">
@@ -419,7 +425,7 @@ export default function PcbView({ onClose }: Props) {
         </div>
         <button
           type="button"
-          className={`pcb-btn${drcOpen ? ' pcb-btn--on' : ''}`}
+          className={`pcb-btn pcb-drc-chip${drc ? (errors + drc.unrouted === 0 ? ' is-ok' : ' is-bad') : ''}${drcOpen ? ' is-open' : ''}`}
           disabled={empty}
           aria-pressed={drcOpen}
           onClick={() => {
@@ -428,11 +434,18 @@ export default function PcbView({ onClose }: Props) {
           }}
           title="Design rule check: clearance, shorts, tracks off the board, unrouted nets"
         >
-          DRC{drc ? ` · ${errors + drc.unrouted}` : ''}
+          {drc && errors + drc.unrouted > 0 ? (
+            <ShieldAlert size={14} strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <ShieldCheck size={14} strokeWidth={2} aria-hidden="true" />
+          )}
+          {drc ? (errors + drc.unrouted === 0 ? 'No issues' : `${errors + drc.unrouted} issue${errors + drc.unrouted === 1 ? '' : 's'}`) : 'Check'}
         </button>
         <div className="pcb-menu-wrap">
           <button type="button" className="pcb-btn pcb-btn--primary" disabled={empty || !!busy} onClick={() => setExportOpen((v) => !v)} aria-expanded={exportOpen}>
-            Export ▾
+            <Download size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="pcb-btn-label">Export</span>
+            <ChevronDown size={13} strokeWidth={2} aria-hidden="true" className="pcb-chev" />
           </button>
           {exportOpen && (
             <div className="pcb-menu pcb-menu--right" role="menu">
@@ -460,7 +473,7 @@ export default function PcbView({ onClose }: Props) {
           )}
         </div>
         <button type="button" className="pcb-btn pcb-close" onClick={onClose} aria-label="Close PCB view">
-          ✕
+          <X size={15} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
 
