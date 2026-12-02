@@ -2,7 +2,7 @@
   "name": "circuit-muse",
   "homepage": "/",
   "private": true,
-  "version": "1.2.3-rp2",
+  "version": "1.2.4",
   "author": "Meshack Bahati Ouma",
   "type": "module",
   "scripts": {

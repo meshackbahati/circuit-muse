@@ -414,13 +414,13 @@ jobs:
           cat > arch-build/PKGBUILD << 'PKGEOF'
           # Maintainer: Meshack Bahati Ouma <meshackbahati@users.noreply.github.com>
           pkgname=circuit-muse
-          pkgver=1.2.3
+          pkgver=1.2.4
           pkgrel=1
           pkgdesc="AI-powered circuit simulator and embedded board emulator"
           arch=('x86_64')
           url="https://github.com/meshackbahati/circuit-muse"
           license=('MIT')
-          depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'libappindicator-gtk3')
+          depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'libappindicator')
           source=("circuit-muse" "circuit-muse-engine-x86_64-unknown-linux-gnu" "arduino-cli-x86_64-unknown-linux-gnu"
                   "circuit-muse.desktop" "icon-32.png" "icon-128.png" "icon-256.png" "LICENSE")
           sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
@@ -469,12 +469,19 @@ jobs:
           name: "CircuitMuse ${{ github.ref_name }}"
           overwrite_files: true
           body: |
-            ## CircuitMuse ${{ github.ref_name }}: Reliability, Performance and Desktop UI Update
+            ## CircuitMuse ${{ github.ref_name }}: PCB Designer, Oscilloscope and Basic Circuits
 
             AI-powered circuit simulator and embedded board emulator for desktop. Design circuits, write Arduino code, and run real emulations in one app.
 
             ### Changes in this release
 
+            - A PCB designer turns the schematic into a placed and routed board. Footprints are generated from their KiCad names, automatic placement groups parts by connectivity, and the autorouter runs off the UI thread in two-layer and single-sided modes. The design rule check covers clearance, shorts, copper outside the board, hole spacing and unrouted connections.
+            - Fabrication export writes Gerber RS-274X copper, mask, silkscreen and outline files plus Excellon drill files with the names JLCPCB and PCBWay expect, 1:1 print pages, and a KiCad 8 `.kicad_pcb` file. The layout is saved in an optional `pcb` section of `.vlx`, and older project files load unchanged.
+            - A basic circuits kit runs without a microcontroller. It adds 23 parts, including cells with internal resistance, bulbs that blow above 1.6 times their rated power, switches, a fuse, a rheostat, a motor, a heater and a bench supply with constant-voltage and constant-current behaviour, with 15 worked examples.
+            - The oscilloscope probes any SPICE point or the voltage across a part without a board, with up to four channels, 1-2-5 volts/division and time/division steps, DC and AC coupling, Auto set, Run, Stop and Single, trigger source and edge, measurements, cursors, and CSV and PNG export.
+            - The schematic view gives every net its own lane, draws real KiCad symbols for op-amps, regulators, logic and 74HC parts, and exports a PCB-ready netlist with a footprint for every part. Transistor pin order now follows each package (TO-92, TO-3, TO-220 and 2N7000), which corrects pads that would have been wrong on a manufactured board.
+            - Wokwi export and import map ESP32 pin names in both directions and write custom chips as `.chip.json` and `.chip.c`. Fritzing `.fzz` import merges wires, breadboard strips and rails into nets. A `.vlx` wire that points at a missing part is dropped with a warning instead of failing the whole import.
+            - The top bar no longer overlaps at 1366 px or 1024 px, and the setup wizard progress bar animates with a transform. The guided tour includes PCB and Basic circuits steps.
             - The Windows engine now starts reliably on first launch. The parent process watchdog uses correctly typed Windows handles and treats an access-denied query as alive, with a startup grace period so a slow Windows start is not mistaken for a dead parent. The engine also sends the Access-Control-Allow-Private-Network header the Windows WebView requires on its preflight to 127.0.0.1. Addresses GitHub issue 17.
             - The setup wizard waits for the engine port that the shell reports, retries the health route while the engine starts, and subscribes to engine-ready and engine-failed events, so the Backend Server row transitions from Missing to Ready instead of staying red on a slow start. The compile reach timeout is now sixty seconds, which covers PyInstaller unpack and antivirus scan on Windows.
             - A custom OpenAI-compatible provider URL that already ends in /v1 or /chat/completions is reduced to the root before API paths are appended. A base URL such as https://apihub.agnes-ai.com/v1 no longer produces /v1/v1/chat/completions. A path that merely contains /v1, such as OpenRouter's /api, is left intact. Provider error bodies are parsed for their message rather than shown as raw JSON.
@@ -566,7 +573,7 @@ jobs:
             |----------|--------|-------|
             | **Linux (x86_64)** | AppImage | Universal, works on Ubuntu, Debian, Fedora, Arch, and derivatives |
             | **Linux (x86_64)** | .deb | Debian/Ubuntu/Mint |
-            | **Linux (x86_64)** | .pkg.tar.zst | Arch Linux / Manjaro, install with `pacman -U circuit-muse-1.2.3-1-x86_64.pkg.tar.zst` |
+            | **Linux (x86_64)** | .pkg.tar.zst | Arch Linux / Manjaro, install with `pacman -U circuit-muse-1.2.4-1-x86_64.pkg.tar.zst` |
             | **Windows (x86_64)** | .exe (NSIS) | Windows 10/11 installer |
             | **Windows (x86_64)** | .msi | Windows MSI installer |
             | **macOS (ARM64)** | .dmg | Apple Silicon (M1/M2/M3/M4) |
