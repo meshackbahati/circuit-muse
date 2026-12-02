@@ -28,8 +28,9 @@ function checkInvariants(input: SchematicInput, nl: SchematicNetlist) {
       const owners = nl.parts.flatMap((p) =>
         p.sourceId === e.componentId ? p.pins.filter((pin) => pin.circuitPins.includes(e.pinName)) : [],
       );
-      expect(owners.length, `endpoint ${k} owned by one pin`).toBe(1);
-      expect(owners[0].net).toBe(nl.endpointNet.get(k));
+      // Usually one pin; a T flip-flop's T input lands on both J and K pads.
+      expect(owners.length, `endpoint ${k} owned by a pin`).toBeGreaterThanOrEqual(1);
+      for (const o of owners) expect(o.net).toBe(nl.endpointNet.get(k));
     }
   }
   // Each (ref, pin) appears in at most one net, and nets agree with part pins.
@@ -78,7 +79,7 @@ describe('schematic netlist — real examples', () => {
     const { input, nl } = load('an-bjt-common-emitter');
     checkInvariants(input, nl);
     expect(nl.parts.some((p) => p.kind === 'board')).toBe(false);
-    const q = nl.parts.find((p) => p.libId === 'Device:Q_NPN_BCE');
+    const q = nl.parts.find((p) => p.libId === 'Device:Q_NPN_EBC');
     expect(q?.ref).toBe('Q1');
     expect(q!.pins.every((p) => p.net)).toBe(true);
     expect(nl.parts.filter((p) => p.libId === 'Device:R').length).toBeGreaterThanOrEqual(2);
@@ -129,7 +130,10 @@ describe('schematic netlist — real examples', () => {
     const nl = buildSchematicNetlist(input);
     checkInvariants(input, nl);
     const gnd = nl.nets.find((n) => n.name === 'GND')!;
-    expect(gnd.nodes.map((n) => `${n.ref}.${n.pin}`).sort()).toEqual(['A1.2', 'A1.3', 'R1.2', 'R2.2'].sort());
+    // Module:RaspberryPi_Pico_Common_THT pads: GND = 3, 8, 13, 18, 23, 28, 33, 38 (all on GND).
+    expect(gnd.nodes.map((n) => `${n.ref}.${n.pin}`).sort()).toEqual(
+      ['A1.3', 'A1.8', 'A1.13', 'A1.18', 'A1.23', 'A1.28', 'A1.33', 'A1.38', 'R1.2', 'R2.2'].sort(),
+    );
     expect(nl.parts.find((p) => p.ref === 'R1')!.value).toBe('220');
     expect(nl.parts.find((p) => p.ref === 'R2')!.value).toBe('1k');
     // r2 pin 1 is not wired: listed as unconnected.
@@ -153,7 +157,8 @@ describe('schematic netlist — real examples', () => {
     expect(mystery.kind).toBe('unknown');
     expect(mystery.ref).toMatch(/^J\d+$/);
     expect(mystery.kicadSymbol).toBe('Connector_Generic:Conn_01x02');
-    expect(mystery.pins.map((p) => p.net)).toEqual(['D7', 'GND']);
+    // Header pins in natural name order (GND, IN), independent of wire order.
+    expect(mystery.pins.map((p) => p.net)).toEqual(['GND', 'D7']);
     const ghost = nl.parts.find((p) => p.sourceId === 'ghost')!;
     expect(ghost.kind).toBe('unknown');
     expect(nl.warnings.some((w) => w.includes('ghost'))).toBe(true);
@@ -224,8 +229,11 @@ describe('schematic netlist — every example', () => {
           const spiceSame = pinNetMap.get(a) === pinNetMap.get(b);
           const mineSame = nl.endpointNet.get(a) === nl.endpointNet.get(b);
           if (spiceSame && !mineSame) {
-            // Only the deliberate split of the single SPICE vcc_rail by voltage.
-            expect(pinNetMap.get(a), `${ex.id}: ${a} vs ${b}`).toBe('vcc_rail');
+            // Only the deliberate split of the single SPICE vcc_rail by voltage,
+            // or (board-less kit circuits) the solver grounding each separate
+            // loop at its source's negative terminal.
+            const basicGround = ex.boardFilter === 'basic' && pinNetMap.get(a) === '0';
+            if (!basicGround) expect(pinNetMap.get(a), `${ex.id}: ${a} vs ${b}`).toBe('vcc_rail');
           }
           if (mineSame && !spiceSame) {
             const net = nl.endpointNet.get(a)!;

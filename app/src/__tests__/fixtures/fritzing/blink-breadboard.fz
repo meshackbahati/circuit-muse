@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-built from the structure Fritzing 0.9.x writes: Arduino Uno (Rev3),
+     220Ω resistor and red 5mm LED plugged into the core full breadboard
+     (core/breadboard.fzp, letter-style holes), jumpers from D13 and GND.
+     Connections are recorded on both sides, as Fritzing does.
+     Nets: Uno D13 (connector56) → J10 strip → R1 connector0
+           R1 connector1 ↔ LED1 anode (connector1) on the col-14 strip
+           LED1 cathode (connector0) → col-15 strip → Wire2 → rail Z (left half)
+           → Wire3 → Uno GND (connector57). -->
+<module fritzingVersion="0.9.3b.04.19.5c895d327c44">
+    <boards>
+        <board moduleId="TwoLayerRectanglePCBModuleID" title="PCB (Rectangular)" instance="PCB1" width="8.46667cm" height="5.64444cm"/>
+    </boards>
+    <views>
+        <view name="breadboardView" backgroundColor="#ffffff" gridSize="0.1in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+        <view name="schematicView" backgroundColor="#ffffff" gridSize="0.3in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+        <view name="pcbView" backgroundColor="#333333" gridSize="0.05in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+    </views>
+    <instances>
+        <instance moduleIdRef="BreadboardModuleID" modelIndex="5705" path=":/resources/parts/core/breadboard.fzp">
+            <property name="layout" value="full+"/>
+            <title>Breadboard1</title>
+            <views>
+                <breadboardView layer="breadboardbreadboard">
+                    <geometry z="0.5" x="120" y="300"/>
+                    <connectors>
+                        <connector connectorId="J10" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector1" modelIndex="5800" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="I10" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector0" modelIndex="5734" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="I14" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector1" modelIndex="5734" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="G14" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector1" modelIndex="5760" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="G15" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector0" modelIndex="5760" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="J15" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector0" modelIndex="5810" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="Z16" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector1" modelIndex="5810" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="Z22" layer="breadboardbreadboard">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector0" modelIndex="5820" layer="breadboardWire"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+                <pcbView layer="unknown"><geometry z="-1" x="0" y="0"/></pcbView>
+            </views>
+        </instance>
+        <instance moduleIdRef="arduino_Uno_Rev3(fix)" modelIndex="5711" path=":/resources/parts/core/arduino_Uno_Rev3(fix).fzp">
+            <property name="type" value="Arduino UNO (Rev3)"/>
+            <title>Arduino Uno (Rev3)</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="2.5" x="80" y="20"/>
+                    <titleGeometry visible="false" x="80" y="0" z="2.6" xOffset="0" yOffset="0"/>
+                    <connectors>
+                        <connector connectorId="connector56" layer="breadboard">
+                            <geometry x="270.4" y="9.3"/>
+                            <connects><connect connectorId="connector0" modelIndex="5800" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector57" layer="breadboard">
+                            <geometry x="261.4" y="9.3"/>
+                            <connects><connect connectorId="connector1" modelIndex="5820" layer="breadboardWire"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+                <schematicView layer="schematic"><geometry z="2.5" x="-200" y="40"/></schematicView>
+                <pcbView layer="copper0"><geometry z="1.5" x="10" y="10"/></pcbView>
+            </views>
+        </instance>
+        <instance moduleIdRef="ResistorModuleID" modelIndex="5734" path=":/resources/parts/core/resistor.fzp">
+            <property name="resistance" value="220Ω"/>
+            <property name="pin spacing" value="400 mil"/>
+            <property name="package" value="THT"/>
+            <title>R1</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="3.5" x="300" y="360"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboard">
+                            <geometry x="0" y="5"/>
+                            <connects><connect connectorId="I10" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboard">
+                            <geometry x="36" y="5"/>
+                            <connects><connect connectorId="I14" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+                <schematicView layer="schematic"><geometry z="3.5" x="60" y="40"/></schematicView>
+                <pcbView layer="copper0"><geometry z="1.5" x="40" y="40"/></pcbView>
+            </views>
+        </instance>
+        <instance moduleIdRef="5mmColorLEDModuleID" modelIndex="5760" path=":/resources/parts/core/LED-generic-5mm.fzp">
+            <property name="color" value="Red (633nm)"/>
+            <property name="package" value="5 mm [THT]"/>
+            <title>LED1</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="4.5" x="340" y="330"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboard">
+                            <geometry x="9" y="40"/>
+                            <connects><connect connectorId="G15" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboard">
+                            <geometry x="0" y="40"/>
+                            <connects><connect connectorId="G14" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+                <schematicView layer="schematic"><geometry z="4.5" x="120" y="40"/></schematicView>
+                <pcbView layer="copper0"><geometry z="1.5" x="70" y="40"/></pcbView>
+            </views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="5800" path=":/resources/parts/core/wire.fzp">
+            <title>Wire1</title>
+            <views>
+                <breadboardView layer="breadboardWire">
+                    <geometry z="5.5" x="350.4" y="29.3" x1="0" y1="0" x2="-0.4" y2="327" wireFlags="64"/>
+                    <wireExtras mils="22.2222" color="#ff9900" opacity="1" banded="0"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboardWire">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector56" modelIndex="5711" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboardWire">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="J10" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+            </views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="5810" path=":/resources/parts/core/wire.fzp">
+            <title>Wire2</title>
+            <views>
+                <breadboardView layer="breadboardWire">
+                    <geometry z="5.6" x="390" y="356" x1="0" y1="0" x2="9" y2="90" wireFlags="64"/>
+                    <wireExtras mils="22.2222" color="#404040" opacity="1" banded="0"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboardWire">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="J15" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboardWire">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="Z16" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+            </views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="5820" path=":/resources/parts/core/wire.fzp">
+            <title>Wire3</title>
+            <views>
+                <breadboardView layer="breadboardWire">
+                    <geometry z="5.7" x="450" y="446" x1="0" y1="0" x2="-108.6" y2="-416.7" wireFlags="64"/>
+                    <wireExtras mils="22.2222" color="#404040" opacity="1" banded="0"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboardWire">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="Z22" modelIndex="5705" layer="breadboardbreadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboardWire">
+                            <geometry x="0" y="0"/>
+                            <connects><connect connectorId="connector57" modelIndex="5711" layer="breadboard"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+            </views>
+        </instance>
+    </instances>
+    <programs pid="{3b8f0c4e-1a2d-4c9e-9f00-5a4e2b7d1c11}">
+        <program language="Arduino" programmer="">Blink/Blink.ino</program>
+    </programs>
+</module>

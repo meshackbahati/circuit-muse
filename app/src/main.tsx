@@ -10,6 +10,7 @@ import './components/circuit-components/LogicGateElements';
 import './components/circuit-components/TransistorElements';
 import './components/circuit-components/OpAmpElements';
 import './components/circuit-components/PowerElements';
+import './components/circuit-components/BasicCircuitElements';
 import './components/circuit-components/DiodeElements';
 import './components/circuit-components/RelayElements';
 import './components/circuit-components/LogicICElements';

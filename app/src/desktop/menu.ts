@@ -22,9 +22,10 @@
  * API isn't present.
  */
 
+import { usePcbStore } from '../pcb/store';
 import { listen } from './tauriBridge';
 import { dlog } from './log';
-import { triggerDownloadVlx } from '../utils/vlxFile';
+import { triggerDownloadVlx, takePayloadWarnings, announceProjectIo } from '../utils/vlxFile';
 import { importProjectFile, PROJECT_FILE_ACCEPT } from '../utils/importProject';
 import { useSimulatorStore } from '../store/useSimulatorStore';
 import { useEditorStore } from '../store/useEditorStore';
@@ -149,9 +150,18 @@ function pickAndImportVlx(): void {
       try {
         // Validates before touching the workspace; a bad file leaves the
         // current project as it was.
-        await importProjectFile(file);
+        const result = await importProjectFile(file);
+        const warnings = [...result.warnings, ...takePayloadWarnings(result.payload)];
+        // The toolbar shows the warnings and offers to install the
+        // project's libraries (same as importing from the toolbar).
+        announceProjectIo({
+          kind: warnings.length ? 'warning' : 'success',
+          title: `Imported ${file.name}`,
+          warnings,
+          libraries: result.libraries,
+        });
       } catch (err) {
-        alert((err as Error).message);
+        announceProjectIo({ kind: 'error', title: (err as Error).message || 'Import failed.' });
       }
     }
     document.body.removeChild(input);
@@ -207,6 +217,7 @@ function newProject(): void {
   // board still need to go.
   sim.setComponents([]);
   sim.setWires([]);
+  usePcbStore.getState().setLayout(null);
 
   // Reset the editor to the default Blink sketch. loadFiles takes
   // a {name, content}[] and rebuilds the file list, picking the

@@ -34,6 +34,8 @@ export interface PlacedPart {
   x: number;
   y: number;
   bounds: Rect;
+  /** Index into SchematicLayout.bands: the wire band below this part's row. */
+  band?: number;
 }
 
 export interface PlacedStub {
@@ -73,6 +75,18 @@ export interface SchematicLayout {
   /** Extent of everything placed (sheet mm). */
   bounds: Rect;
   paper: { name: string; width: number; height: number };
+  /** Drawing sheet (mm): the paper, or larger when the circuit outgrows A0. */
+  sheet: { width: number; height: number };
+  /** Wire bands below each row of parts (in-app wires; see netWires). */
+  bands?: WireBand[];
+}
+
+/** Room below a row of parts where each wired net gets its own track. */
+export interface WireBand {
+  /** Bottom of the row; tracks sit one grid step apart below it. */
+  y: number;
+  /** Margin the band's buses run down: boards left, other parts right. */
+  side: 'left' | 'right';
 }
 
 export const STUB = 2.54;
@@ -152,13 +166,81 @@ function localBounds(part: SchPart): Rect {
   return r;
 }
 
+/**
+ * Which signal nets the in-app view draws as wires: nets on two or more pins
+ * (a net on one pin keeps its label).
+ */
+function wiredNetSet(parts: SchPart[]): Set<string> {
+  const count = new Map<string, number>();
+  for (const part of parts) {
+    for (const p of part.symbol.pins) {
+      const net = netOfPin(part, p.number);
+      if (net && !isPower(net)) count.set(net, (count.get(net) ?? 0) + 1);
+    }
+  }
+  return new Set([...count].filter(([, n]) => n >= 2).map(([net]) => net));
+}
+
+interface PinRoute {
+  pin: SymPin;
+  net: string;
+  side: 'left' | 'right' | 'top' | 'bottom';
+}
+
+/**
+ * The wired pins of a part, grouped by the side they leave from, each in
+ * the order that keeps their wires from crossing one another.
+ */
+function wiredPins(part: SchPart, wired: Set<string>) {
+  const left: PinRoute[] = [];
+  const right: PinRoute[] = [];
+  const top: PinRoute[] = [];
+  const bottom: PinRoute[] = [];
+  for (const pin of part.symbol.pins) {
+    const net = netOfPin(part, pin.number);
+    if (!net || !wired.has(net)) continue;
+    const a = pinOutwardAngle(pin);
+    if (a === 0) right.push({ pin, net, side: 'right' });
+    else if (a === 180) left.push({ pin, net, side: 'left' });
+    else if (a === 90) top.push({ pin, net, side: 'top' });
+    else bottom.push({ pin, net, side: 'bottom' });
+  }
+  // Symbol y points up: higher pins first. Top pins left to right.
+  left.sort((a, b) => b.pin.y - a.pin.y);
+  right.sort((a, b) => b.pin.y - a.pin.y);
+  top.sort((a, b) => a.pin.x - b.pin.x);
+  return { left, right, top, bottom };
+}
+
+/**
+ * Room around a part for its wires in the in-app view: one vertical lane per
+ * side pin (top pins share the left side), one height per top pin.
+ */
+function laneSpace(part: SchPart, wired: Set<string>): { left: number; right: number; top: number } {
+  const w = wiredPins(part, wired);
+  return { left: (w.left.length + w.top.length) * PITCH, right: w.right.length * PITCH, top: w.top.length * PITCH };
+}
+
+/** Distinct wired nets on these parts: one horizontal track each below a row. */
+function trackCount(parts: SchPart[], wired: Set<string>): number {
+  const nets = new Set<string>();
+  for (const part of parts) {
+    for (const p of part.symbol.pins) {
+      const net = netOfPin(part, p.number);
+      if (net && wired.has(net)) nets.add(net);
+    }
+  }
+  return nets.size;
+}
+
 /** Net on the part pin with this number (null when unconnected). */
 export function netOfPin(part: SchPart, number: string): string | null {
   return part.pins.find((p) => p.number === number)?.net ?? null;
 }
 
+/** GND, +5V, +3V3 and part-defined rails (+9V, +1V5, -5V, VIN) get power symbols. */
 export function isPower(net: string): net is PowerNet {
-  return net === 'GND' || net === '+5V' || net === '+3V3';
+  return net === 'GND' || net === 'VIN' || /^[+-]\d+V\d*$/.test(net);
 }
 
 const PAPERS: Array<{ name: string; width: number; height: number }> = [
@@ -173,6 +255,7 @@ export function layoutSchematic(netlist: SchematicNetlist): SchematicLayout {
   const parts = netlist.parts;
   const boards = parts.filter((p) => p.kind === 'board');
   const others = parts.filter((p) => p.kind !== 'board');
+  const wired = wiredNetSet(parts);
 
   // Which board pins each net touches (board index, pin row) for grouping.
   const netAnchor = new Map<string, number>();
@@ -220,40 +303,88 @@ export function layoutSchematic(netlist: SchematicNetlist): SchematicLayout {
   for (const p of seeds) visit(p);
 
   const placed: PlacedPart[] = [];
+  const bands: WireBand[] = [];
   let cursorY = MARGIN;
   let boardsRight = MARGIN;
 
-  // Boards: one column.
+  // Boards: one column, each with its wire band below it. The wire buses
+  // of board nets run down the left margin, so leave room for them.
+  const boardNets = new Set<string>();
+  for (const b of boards) for (const p of b.pins) if (p.net && wired.has(p.net)) boardNets.add(p.net);
+  const leftBus = boardNets.size * PITCH;
   for (const b of boards) {
     const lb = localBounds(b);
-    const x = snapUp(MARGIN - lb.x1);
-    const y = snapUp(cursorY - lb.y1);
-    placed.push({ part: b, x, y, bounds: offset(lb, x, y) });
-    cursorY = y + lb.y2 + GAP;
-    boardsRight = Math.max(boardsRight, x + lb.x2);
+    const lanes = laneSpace(b, wired);
+    const x = snapUp(MARGIN + leftBus + lanes.left - lb.x1);
+    const y = snapUp(cursorY + lanes.top - lb.y1);
+    const bottom = y + lb.y2;
+    bands.push({ y: bottom, side: 'left' });
+    placed.push({ part: b, x, y, bounds: offset(lb, x, y), band: bands.length - 1 });
+    cursorY = bottom + trackCount([b], wired) * PITCH + GAP;
+    boardsRight = Math.max(boardsRight, x + lb.x2 + lanes.right);
   }
 
-  // Other parts: shelf packing in rows to the right of the boards.
+  // Other parts: shelf packing in rows to the right of the boards, each row
+  // with its wire band (one track per net) below it.
   const startX = boards.length ? boardsRight + GAP * 2 : MARGIN;
-  const sized = order.map((p) => ({ p, lb: localBounds(p) }));
-  const area = sized.reduce((s, o) => s + (o.lb.x2 - o.lb.x1 + GAP) * (o.lb.y2 - o.lb.y1 + GAP), 0);
-  const rowLimit = Math.max(160, Math.sqrt(area * 1.6));
-  let x = startX;
-  let rowTop = MARGIN;
-  let rowH = 0;
-  for (const { p, lb } of sized) {
-    const w = lb.x2 - lb.x1;
-    if (x > startX && x + w > startX + rowLimit) {
-      x = startX;
-      rowTop += rowH + GAP;
+  const boardsBottom = cursorY - GAP;
+  const sized = order.map((p) => ({ p, lb: localBounds(p), lanes: laneSpace(p, wired) }));
+  const area = sized.reduce(
+    (s, o) => s + (o.lb.x2 - o.lb.x1 + o.lanes.left + o.lanes.right + GAP) * (o.lb.y2 - o.lb.y1 + o.lanes.top + GAP * 2),
+    0,
+  );
+  const pack = (rowLimit: number) => {
+    const out: PlacedPart[] = [];
+    const rows: WireBand[] = [];
+    let x = startX;
+    let rowTop = MARGIN;
+    let rowH = 0;
+    let right = startX;
+    let row: SchPart[] = [];
+    const closeRow = () => {
+      rows.push({ y: rowTop + rowH, side: 'right' });
+      rowTop += rowH + trackCount(row, wired) * PITCH + GAP;
       rowH = 0;
+      row = [];
+    };
+    for (const { p, lb, lanes } of sized) {
+      const w = lb.x2 - lb.x1 + lanes.left + lanes.right;
+      if (x > startX && x + w > startX + rowLimit) {
+        closeRow();
+        x = startX;
+      }
+      const ox = snapUp(x + lanes.left - lb.x1);
+      const oy = snapUp(rowTop + lanes.top - lb.y1);
+      out.push({ part: p, x: ox, y: oy, bounds: offset(lb, ox, oy), band: rows.length });
+      row.push(p);
+      x = ox + lb.x2 + lanes.right + GAP;
+      right = Math.max(right, ox + lb.x2 + lanes.right);
+      rowH = Math.max(rowH, oy + lb.y2 - rowTop);
     }
-    const ox = snapUp(x - lb.x1);
-    const oy = snapUp(rowTop - lb.y1);
-    placed.push({ part: p, x: ox, y: oy, bounds: offset(lb, ox, oy) });
-    x = ox + lb.x2 + GAP;
-    rowH = Math.max(rowH, oy + lb.y2 - rowTop);
+    if (row.length) closeRow();
+    return { parts: out, rows, right, bottom: rowTop - GAP };
+  };
+  // Pick the smallest paper the drawing fits on: try a row width that fills
+  // each paper's width and keep the first packing that also fits its height.
+  let packed = pack(Math.max(160, Math.sqrt(area * 1.6)));
+  let paper: SchematicLayout['paper'] | null = null;
+  const fitsOn = (pk: typeof packed, pa: (typeof PAPERS)[number]) =>
+    Math.max(pk.right, boardsRight) + MARGIN <= pa.width && Math.max(pk.bottom, boardsBottom) + MARGIN <= pa.height;
+  for (const pa of PAPERS) {
+    if (fitsOn(packed, pa)) {
+      paper = pa;
+      break;
+    }
+    const wide = pack(Math.max(40, pa.width - MARGIN - startX));
+    if (fitsOn(wide, pa)) {
+      packed = wide;
+      paper = pa;
+      break;
+    }
   }
+  const bandBase = bands.length;
+  for (const pp of packed.parts) placed.push({ ...pp, band: (pp.band ?? 0) + bandBase });
+  bands.push(...packed.rows);
 
   // Stubs, labels, power symbols, no-connect markers.
   const stubs: PlacedStub[] = [];
@@ -291,9 +422,12 @@ export function layoutSchematic(netlist: SchematicNetlist): SchematicLayout {
   }
   const needW = bounds.x2 + MARGIN;
   const needH = bounds.y2 + MARGIN;
-  const paper = PAPERS.find((p) => p.width >= needW && p.height >= needH) ?? PAPERS[PAPERS.length - 1];
+  const named = paper ?? PAPERS.find((p) => p.width >= needW && p.height >= needH) ?? PAPERS[PAPERS.length - 1];
+  // Past A0 there is no bigger standard sheet: keep A0 as the KiCad paper
+  // name and report the real extent so views and prints scale to fit.
+  const sheet = { width: Math.max(named.width, Math.ceil(needW)), height: Math.max(named.height, Math.ceil(needH)) };
 
-  return { parts: placed, stubs, labels, powers, noConnects, bounds, paper };
+  return { parts: placed, stubs, labels, powers, noConnects, bounds, paper: named, sheet, bands };
 }
 
 function offset(r: Rect, x: number, y: number): Rect {
@@ -304,62 +438,238 @@ export interface NetWire {
   net: string;
   /** Orthogonal polyline through these points (sheet mm). */
   points: [number, number][];
-  /** The horizontal channel that joins a net's drops. */
+  /** A horizontal track that joins a net's pins below one row of parts. */
   trunk?: boolean;
+  /** A margin bus or bottom channel joining a net's tracks across rows. */
+  bus?: boolean;
+}
+
+const EPS = 1e-6;
+const key = (v: number) => Math.round(v * 1000);
+
+function push<K, T>(m: Map<K, T[]>, k: K, v: T): void {
+  const list = m.get(k);
+  if (list) list.push(v);
+  else m.set(k, [v]);
+}
+
+const wireCache = new WeakMap<SchematicLayout, NetWire[]>();
+
+/**
+ * Wires for the in-app view (the KiCad export keeps net labels, the KiCad
+ * convention; power nets keep their GND/+5V/+3V3 symbols).
+ *
+ * Every route has its own room, reserved by the layout, so two different
+ * nets can cross but never run along the same line or touch:
+ *  - each wired pin leaves its part to its own vertical lane beside the part
+ *    (top pins first rise to their own height, bottom pins drop straight);
+ *  - the lane drops into the band below the part's row, where each net has
+ *    its own horizontal track joining that net's pins in the row;
+ *  - a net spread over several rows gets its own bus in the margin (left of
+ *    the boards, right of everything else) joining its tracks, and a net on
+ *    both a board and other parts gets its own channel below everything.
+ * Junction dots then only appear where a net really branches. Pure function
+ * of the layout, cached per layout object.
+ */
+export function netWires(layout: SchematicLayout): NetWire[] {
+  const cached = wireCache.get(layout);
+  if (cached) return cached;
+  const wired = wiredNetSet(layout.parts.map((pp) => pp.part));
+  const bands = layout.bands ?? [];
+  const wires: NetWire[] = [];
+  // Per band, the track index of each net (assigned once all drops are known).
+  const trackOf = bands.map(() => new Map<string, number>());
+  const trackY = (band: number, net: string) => round(bands[band].y + PITCH * (1 + trackOf[band].get(net)!));
+  // Where each net's drops land: band → x positions on its track.
+  const landings = new Map<string, Map<number, number[]>>();
+  const pending: Array<{ net: string; band: number; path: [number, number][] }> = [];
+
+  for (const pp of layout.parts) {
+    const band = pp.band;
+    if (band === undefined || !bands[band]) continue;
+    const w = wiredPins(pp.part, wired);
+    const drop = (r: PinRoute, path: [number, number][]) => {
+      pending.push({ net: r.net, band, path });
+      const perBand = landings.get(r.net) ?? new Map<number, number[]>();
+      push(perBand, band, path[path.length - 1][0]);
+      landings.set(r.net, perBand);
+    };
+    const start = (r: PinRoute): [number, number] => {
+      const [ex, ey] = pinEnd(pp.x, pp.y, r.pin);
+      const [dx, dy] = dirOf(pinOutwardAngle(r.pin));
+      return [round(ex + dx * STUB), round(ey + dy * STUB)];
+    };
+    // Left pins: the highest pin takes the outermost of the left-pin lanes.
+    w.left.forEach((r, i) => {
+      const [sx, sy] = start(r);
+      const lx = round(pp.bounds.x1 - PITCH * (w.left.length - i));
+      drop(r, [
+        [sx, sy],
+        [lx, sy],
+      ]);
+    });
+    w.right.forEach((r, i) => {
+      const [sx, sy] = start(r);
+      const rx = round(pp.bounds.x2 + PITCH * (w.right.length - i));
+      drop(r, [
+        [sx, sy],
+        [rx, sy],
+      ]);
+    });
+    // Top pins, left to right: rise to a height above the part (the
+    // leftmost lowest), go left to a lane outside the left-pin lanes.
+    w.top.forEach((r, i) => {
+      const [sx, sy] = start(r);
+      const h = round(pp.bounds.y1 - PITCH * (1 + i));
+      const lx = round(pp.bounds.x1 - PITCH * (w.left.length + 1 + i));
+      drop(r, [
+        [sx, sy],
+        [sx, h],
+        [lx, h],
+      ]);
+    });
+    w.bottom.forEach((r) => drop(r, [start(r)]));
+  }
+
+  // Track order per band: tracks run toward their bus (left for boards,
+  // right otherwise), so the net whose track is shortest takes the
+  // top track and the drops nest instead of crossing other tracks.
+  bands.forEach((b, i) => {
+    const nets: Array<{ net: string; x: number }> = [];
+    for (const [net, perBand] of landings) {
+      const xs = perBand.get(i);
+      if (xs) nets.push({ net, x: b.side === 'left' ? Math.max(...xs) : -Math.min(...xs) });
+    }
+    nets.sort((u, v) => u.x - v.x).forEach((n, k) => trackOf[i].set(n.net, k));
+  });
+  for (const { net, band, path } of pending) {
+    const [x, y] = path[path.length - 1];
+    const ty = trackY(band, net);
+    if (y !== ty) path.push([x, ty]);
+    wires.push({ net, points: path });
+  }
+
+  // Margins for the buses: left of the boards, right of everything.
+  let leftBase = Infinity;
+  let rightBase = -Infinity;
+  let bottomBase = layout.bounds.y2;
+  for (const pp of layout.parts) {
+    const lanes = laneSpace(pp.part, wired);
+    if (pp.band !== undefined && bands[pp.band]?.side === 'left') leftBase = Math.min(leftBase, pp.bounds.x1 - lanes.left);
+    rightBase = Math.max(rightBase, pp.bounds.x2 + lanes.right);
+  }
+  bands.forEach((b, i) => {
+    bottomBase = Math.max(bottomBase, b.y + PITCH * trackOf[i].size);
+  });
+  // Nets that need a bus (tracks in several bands) and/or a channel (on
+  // both sides). The net whose first track is highest gets the outermost bus
+  // and the lowest channel, so buses and channels nest instead of crossing.
+  const plan = [...landings].map(([net, perBand]) => {
+    const sides = new Set([...perBand.keys()].map((b) => bands[b].side));
+    const topOn = (side: 'left' | 'right') =>
+      Math.min(...[...perBand.keys()].filter((b) => bands[b].side === side).map((b) => trackY(b, net)));
+    const top = { left: topOn('left'), right: topOn('right') };
+    return { net, perBand, sides, top, needsBus: perBand.size > 1 || sides.size > 1, both: sides.size > 1 };
+  });
+  const rank = (list: typeof plan, side: 'left' | 'right') => {
+    const m = new Map<string, number>();
+    [...list].sort((a, b) => b.top[side] - a.top[side]).forEach((n, i) => m.set(n.net, i + 1));
+    return m;
+  };
+  const leftRank = rank(
+    plan.filter((n) => n.needsBus && n.sides.has('left')),
+    'left',
+  );
+  const rightRank = rank(
+    plan.filter((n) => n.needsBus && n.sides.has('right')),
+    'right',
+  );
+  // Channels nest with the board-side buses (the two sides may disagree).
+  const channelRank = rank(
+    plan.filter((n) => n.both),
+    'left',
+  );
+
+  for (const { net, perBand, both } of plan) {
+    const busX = { left: NaN, right: NaN };
+    if (leftRank.has(net)) busX.left = round(leftBase - PITCH * leftRank.get(net)!);
+    if (rightRank.has(net)) busX.right = round(rightBase + PITCH * rightRank.get(net)!);
+    const busYs: Record<'left' | 'right', number[]> = { left: [], right: [] };
+    for (const [band, xs] of perBand) {
+      const y = trackY(band, net);
+      const side = bands[band].side;
+      const all = Number.isNaN(busX[side]) ? xs : [...xs, busX[side]];
+      const x1 = Math.min(...all);
+      const x2 = Math.max(...all);
+      if (x2 - x1 > EPS) wires.push({ net, points: [[x1, y], [x2, y]], trunk: true });
+      busYs[side].push(y);
+    }
+    if (both) {
+      const cy = round(bottomBase + PITCH * channelRank.get(net)!);
+      busYs.left.push(cy);
+      busYs.right.push(cy);
+      wires.push({ net, points: [[busX.left, cy], [busX.right, cy]], bus: true });
+    }
+    for (const side of ['left', 'right'] as const) {
+      if (Number.isNaN(busX[side]) || busYs[side].length < 2) continue;
+      wires.push({
+        net,
+        points: [
+          [busX[side], Math.min(...busYs[side])],
+          [busX[side], Math.max(...busYs[side])],
+        ],
+        bus: true,
+      });
+    }
+  }
+  wireCache.set(layout, wires);
+  return wires;
 }
 
 /**
- * Wires for the in-app view. Each signal net gets its own horizontal channel
- * below all parts; every pin of the net steps outward from its part, drops
- * to that channel, and the channel joins them. Routes never cross a part,
- * unlike a straight line between pins on opposite sides of two parts (which
- * looked like a connection to the wrong pin). The KiCad export keeps net
- * labels, the KiCad convention. Power nets keep their GND/+5V/+3V3 symbols.
+ * Junction dots: points where three or more wire ends of the same net meet
+ * (a drop landing mid-track, a track meeting its bus). A plain corner, such
+ * as a drop meeting the end of its track, gets no dot.
  */
-export function netWires(layout: SchematicLayout): NetWire[] {
-  const byNet = new Map<string, PlacedLabel[]>();
-  for (const l of layout.labels) {
-    const list = byNet.get(l.net) ?? [];
-    list.push(l);
-    byNet.set(l.net, list);
-  }
-  const wires: NetWire[] = [];
-  let channel = 0;
-  const base = layout.bounds.y2 + 2 * PITCH;
-  for (const [net, labels] of byNet) {
-    if (labels.length < 2) continue;
-    const y = round(base + channel * PITCH);
-    channel++;
-    const drops: number[] = [];
-    for (const l of labels) {
-      const [dx, dy] = dirOf(l.angle);
-      const points: [number, number][] = [[l.x, l.y]];
-      // Leave the pin one grid unit in its direction (side pins step out;
-      // top pins step up so the route can go around their own part).
-      let cx = round(l.x + dx * PITCH);
-      let cy = round(l.y + dy * PITCH);
-      points.push([cx, cy]);
-      const side = dx !== 0 ? dx : -1;
-      // Walk down to the channel; when a part is in the way, stop just above
-      // it (or where we are, if already level with it), step sideways past
-      // it, and continue. Sideways moves happen between rows of parts.
-      for (let guard = 0; guard < 16; guard++) {
-        const blockers = layout.parts.filter(
-          (pp) => cx > pp.bounds.x1 - 1e-6 && cx < pp.bounds.x2 + 1e-6 && pp.bounds.y2 > cy + 1e-6 && pp.bounds.y1 < y,
-        );
-        if (blockers.length === 0) break;
-        const hit = blockers.reduce((a, b2) => (b2.bounds.y1 < a.bounds.y1 ? b2 : a));
-        const stopY = round(Math.max(cy, hit.bounds.y1 - PITCH));
-        if (stopY !== cy) points.push([cx, stopY]);
-        cy = stopY;
-        cx = round((side > 0 ? hit.bounds.x2 : hit.bounds.x1) + side * PITCH);
-        points.push([cx, cy]);
-      }
-      points.push([cx, y]);
-      wires.push({ net, points });
-      drops.push(cx);
+export function junctionDots(wires: NetWire[]): Array<{ net: string; x: number; y: number }> {
+  const byNet = new Map<string, NetWire[]>();
+  for (const w of wires) push(byNet, w.net, w);
+  const dots: Array<{ net: string; x: number; y: number }> = [];
+  for (const [net, list] of byNet) {
+    const segs: Array<[number, number, number, number]> = [];
+    const pts = new Map<string, [number, number]>();
+    for (const w of list) {
+      w.points.forEach(([x, y], i) => {
+        pts.set(`${key(x)},${key(y)}`, [x, y]);
+        if (i === 0) return;
+        const [px, py] = w.points[i - 1];
+        if (Math.abs(px - x) > EPS || Math.abs(py - y) > EPS) segs.push([px, py, x, y]);
+      });
     }
-    wires.push({ net, points: [[Math.min(...drops), y], [Math.max(...drops), y]], trunk: true });
+    for (const [x, y] of pts.values()) {
+      let degree = 0;
+      for (const [x1, y1, x2, y2] of segs) {
+        const atEnd = (Math.abs(x - x1) < EPS && Math.abs(y - y1) < EPS) || (Math.abs(x - x2) < EPS && Math.abs(y - y2) < EPS);
+        if (atEnd) degree += 1;
+        else if (x > Math.min(x1, x2) - EPS && x < Math.max(x1, x2) + EPS && y > Math.min(y1, y2) - EPS && y < Math.max(y1, y2) + EPS)
+          degree += 2;
+      }
+      if (degree >= 3) dots.push({ net, x, y });
+    }
   }
-  return wires;
+  return dots;
+}
+
+/** Extent of the parts plus every routed wire (sheet mm). */
+export function drawingBounds(layout: SchematicLayout, wires: NetWire[] = netWires(layout)): Rect {
+  const b = { ...layout.bounds };
+  for (const w of wires) {
+    for (const [x, y] of w.points) {
+      b.x1 = Math.min(b.x1, x);
+      b.y1 = Math.min(b.y1, y);
+      b.x2 = Math.max(b.x2, x);
+      b.y2 = Math.max(b.y2, y);
+    }
+  }
+  return b;
 }

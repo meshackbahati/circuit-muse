@@ -227,3 +227,75 @@ export function readAmmeter(
     ac,
   };
 }
+
+// ── Oscilloscope probe points ───────────────────────────────────────────────
+
+/** A component (or board) pin the scope probe touches. */
+export interface ProbePoint {
+  componentId: string;
+  pinName: string;
+}
+
+/** The parts of a solve result a scope probe needs. */
+export interface ProbeSolveView {
+  nodeVoltages: Record<string, number>;
+  pinNetMap: Map<string, string>;
+  timeWaveforms?: TimeWaveforms;
+}
+
+/**
+ * What a scope probe sees:
+ *  - `record`: a transient (.tran) acquisition, time in seconds.
+ *  - `dc`: a single operating-point voltage (battery/resistor circuits, or
+ *    MCU-driven circuits that re-solve on every pin edge).
+ */
+export type ProbeTrace =
+  | { kind: 'record'; timeS: readonly number[]; volts: number[] }
+  | { kind: 'dc'; volts: number };
+
+/** SPICE net a probe point sits on, or null when the pin is not wired. */
+export function netForProbePoint(pinNetMap: Map<string, string>, point: ProbePoint): string | null {
+  return pinNetMap.get(`${point.componentId}:${point.pinName}`) ?? null;
+}
+
+function netWaveform(net: string, waves: TimeWaveforms): number[] | null {
+  if (net === '0') return new Array<number>(waves.time.length).fill(0);
+  return waves.nodes.get(net) ?? null;
+}
+
+function netVoltage(net: string, solve: ProbeSolveView): number | null {
+  if (net === '0') return 0;
+  const v = solve.nodeVoltages[net];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * Read the voltage at `plus`, measured against `minus` (ground when
+ * omitted). Returns the full transient record when the solve has one for
+ * both nets, otherwise the operating-point voltage, or null when the probe
+ * is not on a solved net.
+ */
+export function readProbeTrace(
+  solve: ProbeSolveView,
+  plus: ProbePoint,
+  minus?: ProbePoint | null,
+): ProbeTrace | null {
+  const plusNet = netForProbePoint(solve.pinNetMap, plus);
+  if (!plusNet) return null;
+  const minusNet = minus ? netForProbePoint(solve.pinNetMap, minus) : '0';
+  if (!minusNet) return null;
+
+  const waves = solve.timeWaveforms;
+  if (waves && waves.time.length > 0) {
+    const a = netWaveform(plusNet, waves);
+    const b = netWaveform(minusNet, waves);
+    if (a && b) {
+      const volts = minusNet === '0' ? a.slice() : subtract(a, b);
+      return { kind: 'record', timeS: waves.time, volts };
+    }
+  }
+  const vp = netVoltage(plusNet, solve);
+  const vm = netVoltage(minusNet, solve);
+  if (vp === null || vm === null) return null;
+  return { kind: 'dc', volts: vp - vm };
+}

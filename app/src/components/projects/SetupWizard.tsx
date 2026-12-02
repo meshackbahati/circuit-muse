@@ -177,7 +177,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onClose }) => {
           {isInstalling && (
             <div className="setup-progress" role="status" aria-live="polite">
               <div className="setup-progress-track">
-                <div className="setup-progress-fill" style={{ width: `${depProgress?.progress ?? 0}%` }} />
+                <div className="setup-progress-fill" style={{ transform: `scaleX(${Math.min(100, Math.max(0, depProgress?.progress ?? 0)) / 100})` }} />
               </div>
               <span className="setup-progress-label">{progressLabel(depProgress)}</span>
             </div>

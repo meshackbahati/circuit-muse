@@ -270,7 +270,7 @@ export const CircuitPreview: React.FC<CircuitPreviewProps> = ({
     // Analog- and digital-only examples have no board at all — skip implicit
     // board injection and board-def lookup entirely.
     const filter = (example as any).boardFilter;
-    const isBoardless = filter === 'analog' || filter === 'digital';
+    const isBoardless = filter === 'analog' || filter === 'digital' || filter === 'basic';
     const boardKind = example.boardType ?? (isBoardless ? null : 'arduino-uno');
     const boardDef = boardKind ? BOARD_DEFS[boardKind] : undefined;
 

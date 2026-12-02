@@ -49,7 +49,9 @@ function createElectricalStorePort(): ElectricalStorePort {
         converged: snapshot.warnings.length === 0,
         error: snapshot.warnings[0] ?? null,
         lastSolveMs: 0,
-        submittedNetlist: '',
+        // Non-empty once the engine has solved: board-less circuits use it to
+        // switch the canvas into "running" (click switches, open sensor panels).
+        submittedNetlist: snapshot.netlist ?? '',
       });
     },
   };

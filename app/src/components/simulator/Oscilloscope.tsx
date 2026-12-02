@@ -1,47 +1,71 @@
 /**
- * Oscilloscope / Logic Analyzer panel.
+ * Oscilloscope panel.
  *
- * Supports multiple boards: each channel is tied to a specific (boardId, pin)
- * pair, so D13 on board A and D13 on board B are tracked independently.
+ * Probes any wired point of the circuit (voltage from the SPICE solution,
+ * so circuits without a board work too) and any MCU pin (logic level),
+ * up to four channels on one screen.
  *
- * Usage:
- *  - Click "+ Add Channel" → choose a board → choose a pin.
- *  - Adjust Time/div to zoom in or out.
- *  - Click Run / Pause to freeze the display without stopping the simulation.
- *  - Click Clear to wipe all captured samples.
+ *  - "+ Probe" lists the circuit's points by part and pin ("LED1 anode"),
+ *    the voltage across two-pin parts, and board pins.
+ *  - Volts/div and time/div step 1-2-5; Auto set fits the signal.
+ *  - Trigger: source, edge, level, mode (auto / normal / single).
+ *  - Measurements, two cursors, CSV and PNG export.
+ *
+ * Rendering runs on one canvas from a throttled requestAnimationFrame
+ * loop that reads sample buffers directly; React only renders when a
+ * control changes, never per sample.
  */
 
-import React, { useRef, useEffect, useState, useCallback, useLayoutEffect } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  MAX_CHANNELS,
+  acquireAnalog,
+  getAnalogTrace,
+  isAnalogUnwired,
   useOscilloscopeStore,
   type OscChannel,
-  type OscSample,
-  type TriggerMode,
   type TriggerEdge,
+  type TriggerMode,
+  type CursorMode,
 } from '../../store/useOscilloscopeStore';
 import { useSimulatorStore } from '../../store/useSimulatorStore';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useElectricalStore } from '../../store/useElectricalStore';
 import { channelHints, chooseChannelPin } from '../../utils/oscilloscopeChannelHints';
+import {
+  listAcrossTargets,
+  listNetTargets,
+  pickDefaultNet,
+  type AcrossTarget,
+  type NetTarget,
+} from '../../utils/oscilloscopeNets';
+import {
+  TIME_DIV_STEPS_MS,
+  VOLTS_DIV_STEPS,
+  V_DIVS,
+  formatHertz,
+  formatSeconds,
+  formatTimeDiv,
+  formatVolts,
+  formatVoltsDiv,
+  stepKnob,
+} from '../../utils/oscilloscopeMath';
+import { BOARD_PIN_GROUPS } from '../../simulation/spice/boardPinGroups';
+import { triggerDownload } from '../../utils/exportFormats';
 import { boardDisplayName } from '../../types/board';
 import type { BoardKind } from '../../types/board';
+import {
+  autosetChannel,
+  buildScopeCsv,
+  computeView,
+  drawScope,
+  measureChannel,
+  plotRect,
+  type ScopeView,
+} from './oscilloscopeRender';
 import './Oscilloscope.css';
-
-// Horizontal divisions shown at once
-const NUM_DIVS = 10;
-
-/** Time/div options shown in the selector */
-const TIME_DIV_OPTIONS: { label: string; ms: number }[] = [
-  { label: '0.1 ms', ms: 0.1 },
-  { label: '0.5 ms', ms: 0.5 },
-  { label: '1 ms', ms: 1 },
-  { label: '5 ms', ms: 5 },
-  { label: '10 ms', ms: 10 },
-  { label: '50 ms', ms: 50 },
-  { label: '100 ms', ms: 100 },
-  { label: '500 ms', ms: 500 },
-];
 
 /** Return the list of monitorable pins for a given board kind */
 function getPinsForBoardKind(boardKind: BoardKind): { pin: number; label: string }[] {
@@ -82,497 +106,410 @@ function getPinsForBoardKind(boardKind: BoardKind): { pin: number; label: string
   }
 }
 
-// ── Canvas rendering helpers ────────────────────────────────────────────────
-
-/**
- * Logical (CSS pixel) size of a canvas whose backing store is scaled by the
- * device pixel ratio. Drawing with these dimensions keeps the trace aligned
- * with the visible panel on HiDPI screens.
- */
-function canvasSize(canvas: HTMLCanvasElement): { width: number; height: number } {
-  const dpr = window.devicePixelRatio || 1;
-  return {
-    width: canvas.clientWidth || canvas.width / dpr || 1,
-    height: canvas.clientHeight || canvas.height / dpr || 1,
-  };
+function logicHighFor(boardKind: BoardKind): number {
+  return (BOARD_PIN_GROUPS[boardKind] ?? BOARD_PIN_GROUPS.default).vcc;
 }
 
-function drawWaveform(
-  canvas: HTMLCanvasElement,
-  samples: OscSample[],
-  color: string,
-  windowEndMs: number,
-  windowMs: number,
-  /**
-   * Trigger marker — when not null, render a vertical orange line at this
-   * X fraction (0..1) of the canvas to show where the trigger event
-   * landed.  Mirrors the orange "T" cursor on a real Tektronix / Rigol.
-   */
-  triggerXFrac: number | null = null,
-): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const { width, height } = canvasSize(canvas);
-
-  ctx.clearRect(0, 0, width, height);
-
-  // Dark instrument face, slightly lighter toward the centre.
-  const background = ctx.createLinearGradient(0, 0, 0, height);
-  background.addColorStop(0, '#0a1014');
-  background.addColorStop(0.5, '#0c1419');
-  background.addColorStop(1, '#080d11');
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, width, height);
-
-  // Minor grid: five subdivisions per major division horizontally and two
-  // per major row vertically. Kept dim so the trace stays dominant.
-  ctx.strokeStyle = 'rgba(70, 110, 125, 0.13)';
-  ctx.lineWidth = 1;
-  const minorX = width / (NUM_DIVS * 5);
-  for (let x = minorX; x < width; x += minorX) {
-    ctx.beginPath();
-    ctx.moveTo(Math.round(x) + 0.5, 0);
-    ctx.lineTo(Math.round(x) + 0.5, height);
-    ctx.stroke();
-  }
-  const minorY = height / 8;
-  for (let y = minorY; y < height; y += minorY) {
-    ctx.beginPath();
-    ctx.moveTo(0, Math.round(y) + 0.5);
-    ctx.lineTo(width, Math.round(y) + 0.5);
-    ctx.stroke();
-  }
-
-  // Major grid.
-  ctx.strokeStyle = 'rgba(90, 150, 170, 0.22)';
-  for (let d = 0; d <= NUM_DIVS; d++) {
-    const x = Math.round((d / NUM_DIVS) * width) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-  }
-  for (let d = 0; d <= 4; d++) {
-    const y = Math.round((d / 4) * height) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-
-  // Centre guide.
-  ctx.strokeStyle = 'rgba(120, 190, 210, 0.3)';
-  ctx.beginPath();
-  ctx.moveTo(0, Math.round(height / 2) + 0.5);
-  ctx.lineTo(width, Math.round(height / 2) + 0.5);
-  ctx.stroke();
-
-  // Trigger marker — drawn under the trace so the waveform sits on top.
-  if (triggerXFrac !== null) {
-    const x = Math.round(triggerXFrac * width) + 0.5;
-    ctx.strokeStyle = '#ff9800';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = '#ff9800';
-    ctx.font = 'bold 9px ui-monospace, monospace';
-    ctx.fillText('T', x + 3, 11);
-  }
-
-  if (samples.length === 0) return;
-
-  const windowStartMs = windowEndMs - windowMs;
-  const toX = (t: number) => ((t - windowStartMs) / windowMs) * width;
-  const HIGH_Y = Math.round(height * 0.2);
-  const LOW_Y = Math.round(height * 0.8);
-
-  let initState = false;
-  for (let i = samples.length - 1; i >= 0; i--) {
-    if (samples[i].timeMs <= windowStartMs) {
-      initState = samples[i].state;
-      break;
-    }
-  }
-
-  let currentY = initState ? HIGH_Y : LOW_Y;
-
-  // Soft glow underneath a crisp trace gives the display depth without
-  // obscuring the signal transitions.
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.22;
-  ctx.lineWidth = 5;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, currentY);
-  for (const s of samples) {
-    if (s.timeMs < windowStartMs) continue;
-    if (s.timeMs > windowEndMs) break;
-    const x = Math.max(0, Math.min(width, toX(s.timeMs)));
-    const nextY = s.state ? HIGH_Y : LOW_Y;
-    ctx.lineTo(x, currentY);
-    ctx.lineTo(x, nextY);
-    currentY = nextY;
-  }
-  ctx.lineTo(width, currentY);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.6;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  currentY = initState ? HIGH_Y : LOW_Y;
-  ctx.moveTo(0, currentY);
-  let lastX = 0;
-  for (const s of samples) {
-    if (s.timeMs < windowStartMs) continue;
-    if (s.timeMs > windowEndMs) break;
-    const x = Math.max(0, Math.min(width, toX(s.timeMs)));
-    const nextY = s.state ? HIGH_Y : LOW_Y;
-    ctx.lineTo(x, currentY);
-    ctx.lineTo(x, nextY);
-    currentY = nextY;
-    lastX = x;
-  }
-  ctx.lineTo(width, currentY);
-  ctx.stroke();
-
-  // Endpoint marker.
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(lastX, currentY, 2.4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-  ctx.font = '9px ui-monospace, monospace';
-  ctx.fillText('H', width - 12, HIGH_Y - 4);
-  ctx.fillText('L', width - 12, LOW_Y + 11);
+/** Short label for a net: its first part/pin ("LED1 anode"). */
+function shortNetLabel(label: string): string {
+  return label.split(' · ')[0];
 }
 
-function drawRuler(
-  canvas: HTMLCanvasElement,
-  windowEndMs: number,
-  windowMs: number,
-  timeDivMs: number,
-): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const { width, height } = canvasSize(canvas);
-
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#0b1115';
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = '#3b4c55';
-  ctx.fillStyle = '#7f929c';
-  ctx.font = '9px ui-monospace, monospace';
-  ctx.lineWidth = 1;
-
-  const windowStartMs = windowEndMs - windowMs;
-
-  for (let d = 0; d <= NUM_DIVS; d++) {
-    const timeAtDiv = windowStartMs + d * timeDivMs;
-    const x = Math.round((d / NUM_DIVS) * width);
-
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 5);
-    ctx.stroke();
-
-    const absMs = Math.abs(timeAtDiv);
-    const label =
-      absMs >= 1000
-        ? `${(timeAtDiv / 1000).toFixed(1)}s`
-        : `${timeAtDiv.toFixed(absMs < 1 ? 2 : 1)}ms`;
-
-    if (d < NUM_DIVS) {
-      ctx.fillText(label, x + 2, height - 3);
-    }
-  }
-}
-
-// ── Channel canvas ──────────────────────────────────────────────────────────
-
-interface ChannelCanvasProps {
-  channel: OscChannel;
-  samples: OscSample[];
-  windowEndMs: number;
-  windowMs: number;
-  /** X fraction (0..1) of the trigger marker, or null when no marker should
-   *  be drawn (e.g. auto mode or the trigger event is outside the window). */
-  triggerXFrac: number | null;
-}
-
-const ChannelCanvas: React.FC<ChannelCanvasProps> = ({
-  channel,
-  samples,
-  windowEndMs,
-  windowMs,
-  triggerXFrac,
-}) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const drawRef = useRef<() => void>(() => {});
-
-  drawRef.current = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    drawWaveform(canvas, samples, channel.color, windowEndMs, windowMs, triggerXFrac);
-  };
-
-  // Size the backing store once per layout change. Recreating the observer on
-  // every sample would run at animation-frame rate and thrash the canvas.
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    const wrap = wrapRef.current;
-    if (!canvas || !wrap) return;
-
-    const resize = () => {
-      const { width, height } = wrap.getBoundingClientRect();
-      if (width === 0 || height === 0) return;
-      const dpr = window.devicePixelRatio || 1;
-      const nextWidth = Math.max(1, Math.floor(width * dpr));
-      const nextHeight = Math.max(1, Math.floor(height * dpr));
-      if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
-        canvas.width = nextWidth;
-        canvas.height = nextHeight;
-      }
-      const ctx = canvas.getContext('2d');
-      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawRef.current();
+/** Probe points for the current circuit, from the latest solve. */
+function useProbeTargets(): { nets: NetTarget[]; across: AcrossTarget[] } {
+  const pinNetMap = useElectricalStore((s) => s.pinNetMap);
+  const components = useSimulatorStore((s) => s.components);
+  const boards = useSimulatorStore((s) => s.boards);
+  return useMemo(() => {
+    const boardList = boards.map((b) => ({ id: b.id, name: boardDisplayName(b) }));
+    return {
+      nets: listNetTargets(pinNetMap, components, boardList),
+      across: listAcrossTargets(pinNetMap, components),
     };
-
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(wrap);
-    return () => observer.disconnect();
-  }, []);
-
-  useLayoutEffect(() => {
-    drawRef.current();
-  }, [samples, channel.color, windowEndMs, windowMs, triggerXFrac]);
-
-  return (
-    <div ref={wrapRef} className="osc-channel-canvas-wrap">
-      <canvas ref={canvasRef} className="osc-channel-canvas" />
-      {samples.length === 0 && <span className="osc-channel-idle">waiting for signal</span>}
-    </div>
-  );
-};
-
-// ── Measurements ────────────────────────────────────────────────────────────
-
-interface ChannelMeasurement {
-  /** Estimated frequency in hertz, or 0 when fewer than two rising edges exist. */
-  frequency: number;
-  /** Fraction of the visible window spent HIGH, 0..1. */
-  duty: number;
-  /** Latest known logic level, or null before the first sample. */
-  state: boolean | null;
-  edges: number;
+  }, [pinNetMap, components, boards]);
 }
 
-function measureChannel(
-  samples: OscSample[],
-  windowEndMs: number,
-  windowMs: number,
-): ChannelMeasurement {
-  const start = windowEndMs - windowMs;
-  let state: boolean | null = null;
-  for (let i = samples.length - 1; i >= 0; i--) {
-    if (samples[i].timeMs <= start) {
-      state = samples[i].state;
-      break;
-    }
+/** Add the default digital channel for a board (sketch-aware). */
+function addBoardDefaultChannel(boardId: string | null): void {
+  const sim = useSimulatorStore.getState();
+  const board = sim.boards.find((b) => b.id === boardId) ?? sim.boards[0];
+  if (!board) return;
+  const wired = new Set<string>();
+  for (const wire of sim.wires) {
+    if (wire.start.componentId === board.id) wired.add(wire.start.pinName);
+    if (wire.end.componentId === board.id) wired.add(wire.end.pinName);
   }
-
-  const rising: number[] = [];
-  let previous = state;
-  let edges = 0;
-  let highMs = 0;
-  let totalMs = 0;
-  let segmentStart = start;
-
-  for (const sample of samples) {
-    if (sample.timeMs < start) continue;
-    if (sample.timeMs > windowEndMs) break;
-    const elapsed = Math.max(0, sample.timeMs - segmentStart);
-    totalMs += elapsed;
-    if (previous) highMs += elapsed;
-    if (previous !== null && previous !== sample.state) {
-      edges++;
-      if (sample.state) rising.push(sample.timeMs);
-    }
-    previous = sample.state;
-    segmentStart = sample.timeMs;
-    state = sample.state;
-  }
-
-  const tail = Math.max(0, windowEndMs - segmentStart);
-  totalMs += tail;
-  if (previous) highMs += tail;
-
-  const frequency =
-    rising.length >= 2
-      ? ((rising.length - 1) * 1000) / (rising[rising.length - 1] - rising[0])
-      : 0;
-
-  return {
-    frequency,
-    duty: totalMs > 0 ? highMs / totalMs : 0,
-    state,
-    edges,
-  };
-}
-
-function formatFrequency(hz: number): string {
-  if (!Number.isFinite(hz) || hz <= 0) return '-- Hz';
-  if (hz >= 1_000_000) return `${(hz / 1_000_000).toFixed(2)} MHz`;
-  if (hz >= 1_000) return `${(hz / 1_000).toFixed(hz >= 10_000 ? 1 : 2)} kHz`;
-  return `${hz.toFixed(hz < 10 ? 2 : 1)} Hz`;
-}
-
-// ── Ruler canvas ─────────────────────────────────────────────────────────────
-
-interface RulerCanvasProps {
-  windowEndMs: number;
-  windowMs: number;
-  timeDivMs: number;
-}
-
-const RulerCanvas: React.FC<RulerCanvasProps> = ({ windowEndMs, windowMs, timeDivMs }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const drawRef = useRef<() => void>(() => {});
-
-  drawRef.current = () => {
-    const canvas = canvasRef.current;
-    if (canvas) drawRuler(canvas, windowEndMs, windowMs, timeDivMs);
-  };
-
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    const wrap = wrapRef.current;
-    if (!canvas || !wrap) return;
-
-    const resize = () => {
-      const { width, height } = wrap.getBoundingClientRect();
-      if (width === 0 || height === 0) return;
-      const dpr = window.devicePixelRatio || 1;
-      const nextWidth = Math.max(1, Math.floor(width * dpr));
-      const nextHeight = Math.max(1, Math.floor(height * dpr));
-      if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
-        canvas.width = nextWidth;
-        canvas.height = nextHeight;
-      }
-      const ctx = canvas.getContext('2d');
-      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawRef.current();
-    };
-
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(wrap);
-    return () => observer.disconnect();
-  }, []);
-
-  useLayoutEffect(() => {
-    drawRef.current();
-  }, [windowEndMs, windowMs, timeDivMs]);
-
-  return (
-    <div ref={wrapRef} className="osc-ruler">
-      <canvas ref={canvasRef} className="osc-ruler-canvas" />
-    </div>
+  const pins = getPinsForBoardKind(board.boardKind);
+  const editor = useEditorStore.getState();
+  const group = editor.fileGroups[board.activeFileGroupId] ?? [];
+  const files = group.length > 0 ? group : editor.files;
+  const hints = channelHints(files.map((file) => file.content ?? '').join('\n'));
+  const selectedPin = chooseChannelPin(
+    pins.map((pin) => pin.pin),
+    wired,
+    hints.pins,
   );
-};
+  const choice = pins.find((pin) => pin.pin === selectedPin);
+  const osc = useOscilloscopeStore.getState();
+  if (choice) osc.addChannel(board.id, choice.pin, choice.label, logicHighFor(board.boardKind));
+  if (hints.timeDivMs !== null) osc.setTimeDivMs(hints.timeDivMs);
+}
 
-// ── Channel picker (two-step: board → pin) ───────────────────────────────────
+// ── Probe picker ─────────────────────────────────────────────────────────────
 
-interface ChannelPickerProps {
-  onAdd: (boardId: string, pin: number, pinLabel: string) => void;
-  activeChannels: OscChannel[];
-  onClose: () => void;
+interface ProbePickerProps {
   anchorRect: DOMRect;
   dropdownRef: React.RefObject<HTMLDivElement | null>;
+  onClose: () => void;
+  onAdded: (id: string | null) => void;
 }
 
-const ChannelPicker: React.FC<ChannelPickerProps> = ({
-  onAdd,
-  activeChannels,
-  onClose,
-  anchorRect,
-  dropdownRef,
-}) => {
+const ProbePicker: React.FC<ProbePickerProps> = ({ anchorRect, dropdownRef, onClose, onAdded }) => {
+  const { nets, across } = useProbeTargets();
   const boards = useSimulatorStore((s) => s.boards);
   const activeBoardId = useSimulatorStore((s) => s.activeBoardId);
+  const channels = useOscilloscopeStore((s) => s.channels);
+  const [tab, setTab] = useState<'circuit' | 'board'>('circuit');
   const [selectedBoardId, setSelectedBoardId] = useState<string>(
     activeBoardId ?? boards[0]?.id ?? '',
   );
+  const full = channels.length >= MAX_CHANNELS;
 
   const selectedBoard = boards.find((b) => b.id === selectedBoardId) ?? boards[0];
   const pins = selectedBoard ? getPinsForBoardKind(selectedBoard.boardKind) : [];
-
-  const activePinsForBoard = new Set(
-    activeChannels.filter((c) => c.boardId === selectedBoardId).map((c) => c.pin),
+  const activePins = new Set(
+    channels
+      .filter((c) => c.kind === 'digital' && c.boardId === selectedBoard?.id)
+      .map((c) => c.pin),
   );
 
-  // Open upward from the anchor button, fixed in the viewport
+  const top = Math.max(8, anchorRect.bottom + 4);
   const style: React.CSSProperties = {
     position: 'fixed',
-    left: anchorRect.left,
-    bottom: window.innerHeight - anchorRect.top + 4,
+    left: Math.min(anchorRect.left, window.innerWidth - 300),
+    // Open downward when there is room, otherwise upward from the button.
+    ...(top + 260 < window.innerHeight
+      ? { top }
+      : { bottom: window.innerHeight - anchorRect.top + 4 }),
     zIndex: 9999,
   };
 
-  return ReactDOM.createPortal(
-    <div ref={dropdownRef} className="osc-picker-dropdown osc-picker-multiboard" style={style}>
-      {/* Board tabs */}
-      <div className="osc-picker-board-tabs">
-        {boards.map((b) => (
-          <button
-            key={b.id}
-            className={`osc-picker-board-tab${b.id === selectedBoard?.id ? ' active' : ''}`}
-            onClick={() => setSelectedBoardId(b.id)}
-            title={boardDisplayName(b)}
-          >
-            {boardDisplayName(b)}
-          </button>
-        ))}
-      </div>
+  const addNet = (t: NetTarget) => {
+    onAdded(
+      useOscilloscopeStore.getState().addAnalogChannel({ plus: t.point }, shortNetLabel(t.label)),
+    );
+    onClose();
+  };
+  const addAcross = (t: AcrossTarget) => {
+    onAdded(
+      useOscilloscopeStore.getState().addAnalogChannel({ plus: t.plus, minus: t.minus }, t.label),
+    );
+    onClose();
+  };
 
-      {/* Board label */}
-      {selectedBoard && (
-        <div className="osc-picker-board-label">{boardDisplayName(selectedBoard)}</div>
+  return ReactDOM.createPortal(
+    <div
+      ref={dropdownRef}
+      className="osc-picker"
+      style={style}
+      role="dialog"
+      aria-label="Add a probe"
+    >
+      <div className="osc-picker-tabs" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === 'circuit'}
+          className={`osc-picker-tab${tab === 'circuit' ? ' active' : ''}`}
+          onClick={() => setTab('circuit')}
+        >
+          Circuit voltage
+        </button>
+        {boards.length > 0 && (
+          <button
+            role="tab"
+            aria-selected={tab === 'board'}
+            className={`osc-picker-tab${tab === 'board' ? ' active' : ''}`}
+            onClick={() => setTab('board')}
+          >
+            Board pin
+          </button>
+        )}
+      </div>
+      {full && (
+        <div className="osc-picker-note">
+          All {MAX_CHANNELS} channels are in use. Remove one first.
+        </div>
       )}
 
-      {/* Pin grid */}
-      <div className="osc-picker-pins">
-        {pins.map(({ pin, label }) => {
-          const added = activePinsForBoard.has(pin);
-          return (
+      {tab === 'circuit' ? (
+        <div className="osc-picker-list">
+          {nets.filter((t) => t.net !== '0').length === 0 && (
+            <div className="osc-picker-note">
+              Wire up a circuit and it will appear here. Every connected point can be probed.
+            </div>
+          )}
+          {nets
+            .filter((t) => t.net !== '0')
+            .map((t) => (
+              <button
+                key={`n-${t.net}`}
+                className="osc-picker-item"
+                disabled={full}
+                onClick={() => addNet(t)}
+                title={`Voltage at ${t.label}, measured from ground`}
+              >
+                {t.label}
+              </button>
+            ))}
+          {across.length > 0 && <div className="osc-picker-heading">Voltage across a part</div>}
+          {across.map((t) => (
             <button
-              key={pin}
-              className={`osc-pin-btn${added ? ' osc-pin-btn-active' : ''}`}
-              onClick={() => {
-                if (!added) {
-                  onAdd(selectedBoardId, pin, label);
-                  onClose();
-                }
-              }}
-              title={added ? 'Already added' : `Monitor ${label}`}
+              key={`x-${t.componentId}`}
+              className="osc-picker-item"
+              disabled={full}
+              onClick={() => addAcross(t)}
+              title={`${t.label}: ${t.plus.pinName} minus ${t.minus.pinName}`}
             >
-              {label}
+              {t.label}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <>
+          {boards.length > 1 && (
+            <div className="osc-picker-board-tabs">
+              {boards.map((b) => (
+                <button
+                  key={b.id}
+                  className={`osc-picker-board-tab${b.id === selectedBoard?.id ? ' active' : ''}`}
+                  onClick={() => setSelectedBoardId(b.id)}
+                >
+                  {boardDisplayName(b)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="osc-picker-pins">
+            {pins.map(({ pin, label }) => {
+              const added = activePins.has(pin);
+              return (
+                <button
+                  key={pin}
+                  className={`osc-pin-btn${added ? ' osc-pin-btn-active' : ''}`}
+                  disabled={added || full}
+                  onClick={() => {
+                    if (!selectedBoard) return;
+                    useOscilloscopeStore
+                      .getState()
+                      .addChannel(
+                        selectedBoard.id,
+                        pin,
+                        label,
+                        logicHighFor(selectedBoard.boardKind),
+                      );
+                    onAdded(`osc-ch-${selectedBoard.id}-${pin}`);
+                    onClose();
+                  }}
+                  title={added ? 'Already added' : `Monitor ${label}`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>,
     document.body,
+  );
+};
+
+// ── Channel card ─────────────────────────────────────────────────────────────
+
+const MEASURE_KEYS: Array<[string, string]> = [
+  ['vpp', 'Vpp'],
+  ['vavg', 'Avg'],
+  ['vrms', 'RMS'],
+  ['vmax', 'Max'],
+  ['vmin', 'Min'],
+  ['freq', 'Freq'],
+  ['period', 'Per'],
+  ['duty', 'Duty'],
+];
+
+interface ChannelCardProps {
+  channel: OscChannel;
+  index: number;
+  selected: boolean;
+  onSelect: () => void;
+  registerMeasure: (id: string, el: HTMLDivElement | null) => void;
+  nets: NetTarget[];
+  across: AcrossTarget[];
+}
+
+const ChannelCard: React.FC<ChannelCardProps> = ({
+  channel: ch,
+  index,
+  selected,
+  onSelect,
+  registerMeasure,
+  nets,
+  across,
+}) => {
+  const { t } = useTranslation();
+  const update = useOscilloscopeStore((s) => s.updateChannel);
+  const remove = useOscilloscopeStore((s) => s.removeChannel);
+  const pinNetMap = useElectricalStore((s) => s.pinNetMap);
+
+  // Current probe as a select value: "n|<net>" or "x|<componentId>".
+  let sourceValue = '';
+  if (ch.kind === 'analog' && ch.source) {
+    const { plus, minus } = ch.source;
+    if (minus) {
+      const hit = across.find(
+        (a) =>
+          a.plus.componentId === plus.componentId &&
+          a.plus.pinName === plus.pinName &&
+          a.minus.componentId === minus.componentId &&
+          a.minus.pinName === minus.pinName,
+      );
+      sourceValue = hit ? `x|${hit.componentId}` : '';
+    } else {
+      const net = pinNetMap.get(`${plus.componentId}:${plus.pinName}`);
+      sourceValue = net ? `n|${net}` : '';
+    }
+  }
+
+  const onSource = (value: string) => {
+    const [kind, key] = value.split('|');
+    if (kind === 'n') {
+      const target = nets.find((n) => n.net === key);
+      if (target)
+        update(ch.id, { source: { plus: target.point }, label: shortNetLabel(target.label) });
+    } else if (kind === 'x') {
+      const target = across.find((a) => a.componentId === key);
+      if (target)
+        update(ch.id, { source: { plus: target.plus, minus: target.minus }, label: target.label });
+    }
+  };
+
+  return (
+    <div
+      className={`osc-card${selected ? ' is-selected' : ''}${ch.visible ? '' : ' is-hidden'}`}
+      style={{ '--ch-color': ch.color } as React.CSSProperties}
+      onClick={onSelect}
+    >
+      <div className="osc-card-top">
+        <button
+          className="osc-card-chip"
+          onClick={(e) => {
+            e.stopPropagation();
+            update(ch.id, { visible: !ch.visible });
+          }}
+          title={ch.visible ? 'Hide this trace' : 'Show this trace'}
+          aria-pressed={ch.visible}
+        >
+          {index + 1}
+        </button>
+        <span className="osc-card-name" title={ch.label}>
+          {ch.label}
+        </span>
+        <button
+          className="osc-card-remove"
+          onClick={(e) => {
+            e.stopPropagation();
+            remove(ch.id);
+          }}
+          title={t('editor.oscilloscope.removeChannel', { label: ch.label })}
+          aria-label={t('editor.oscilloscope.removeChannel', { label: ch.label })}
+        >
+          ×
+        </button>
+      </div>
+
+      {ch.kind === 'analog' && (
+        <select
+          className="osc-select osc-card-source"
+          value={sourceValue}
+          onChange={(e) => onSource(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          title="Probe point"
+        >
+          {sourceValue === '' && <option value="">{ch.label} (not wired)</option>}
+          {nets
+            .filter((n) => n.net !== '0')
+            .map((n) => (
+              <option key={n.net} value={`n|${n.net}`}>
+                {n.label}
+              </option>
+            ))}
+          {across.map((a) => (
+            <option key={a.componentId} value={`x|${a.componentId}`}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      )}
+
+      <div className="osc-card-row" onClick={(e) => e.stopPropagation()}>
+        <div className="osc-knob" title="Volts per division">
+          <button
+            onClick={() =>
+              update(ch.id, { voltsPerDiv: stepKnob(VOLTS_DIV_STEPS, ch.voltsPerDiv, -1) })
+            }
+            aria-label="Fewer volts per division"
+          >
+            −
+          </button>
+          <span>{formatVoltsDiv(ch.voltsPerDiv)}</span>
+          <button
+            onClick={() =>
+              update(ch.id, { voltsPerDiv: stepKnob(VOLTS_DIV_STEPS, ch.voltsPerDiv, 1) })
+            }
+            aria-label="More volts per division"
+          >
+            +
+          </button>
+        </div>
+        <div className="osc-knob osc-knob-small" title="Vertical position">
+          <button
+            onClick={() => update(ch.id, { offsetDiv: Math.max(-V_DIVS, ch.offsetDiv - 0.5) })}
+            aria-label="Move trace down"
+          >
+            ▾
+          </button>
+          <button
+            onClick={() => update(ch.id, { offsetDiv: Math.min(V_DIVS, ch.offsetDiv + 0.5) })}
+            aria-label="Move trace up"
+          >
+            ▴
+          </button>
+        </div>
+        <button
+          className={`osc-toggle${ch.coupling === 'AC' ? ' is-on' : ''}`}
+          onClick={() => update(ch.id, { coupling: ch.coupling === 'AC' ? 'DC' : 'AC' })}
+          title={
+            ch.coupling === 'AC'
+              ? 'AC coupling: the DC level is removed'
+              : 'DC coupling: shows the full voltage'
+          }
+        >
+          {ch.coupling}
+        </button>
+      </div>
+
+      <div className="osc-measure" ref={(el) => registerMeasure(ch.id, el)}>
+        {MEASURE_KEYS.map(([k, label]) => (
+          <span key={k} className="osc-measure-cell">
+            <span className="osc-measure-label">{label}</span>
+            <span className="osc-measure-value" data-k={k}>
+              --
+            </span>
+          </span>
+        ))}
+        <span className="osc-measure-note" data-k="note" />
+      </div>
+    </div>
   );
 };
 
@@ -580,68 +517,66 @@ const ChannelPicker: React.FC<ChannelPickerProps> = ({
 
 export const Oscilloscope: React.FC = () => {
   const { t } = useTranslation();
-  const {
-    running: capturing,
-    timeDivMs,
-    channels,
-    samples,
-    setCapturing,
-    setTimeDivMs,
-    addChannel,
-    removeChannel,
-    clearSamples,
-    triggerMode,
-    triggerChannelId,
-    triggerEdge,
-    triggerPosition,
-    triggeredAtMs,
-    triggerStatus,
-    setTriggerMode,
-    setTriggerChannel,
-    setTriggerEdge,
-    setTriggerPosition,
-    rearmTrigger,
-  } = useOscilloscopeStore();
-
-  // Any board running → oscilloscope can capture
-  const boards = useSimulatorStore((s) => s.boards);
+  const channels = useOscilloscopeStore((s) => s.channels);
+  const running = useOscilloscopeStore((s) => s.running);
+  const timeDivMs = useOscilloscopeStore((s) => s.timeDivMs);
+  const triggerMode = useOscilloscopeStore((s) => s.triggerMode);
+  const triggerChannelId = useOscilloscopeStore((s) => s.triggerChannelId);
+  const triggerEdge = useOscilloscopeStore((s) => s.triggerEdge);
+  const triggerLevel = useOscilloscopeStore((s) => s.triggerLevel);
+  const triggerStatus = useOscilloscopeStore((s) => s.triggerStatus);
+  const cursorMode = useOscilloscopeStore((s) => s.cursors.mode);
+  const boardsCount = useSimulatorStore((s) => s.boards.length);
   const activeBoardId = useSimulatorStore((s) => s.activeBoardId);
-  const anyRunning = useSimulatorStore((s) => s.boards.some((b) => b.running));
-  const defaultChannelAdded = useRef(false);
+  const pinNetMapSize = useElectricalStore((s) => s.pinNetMap.size);
+  const { nets, across } = useProbeTargets();
 
-  // Give a new scope session a channel on a wired pin, so opening the panel
-  // shows a waveform once the simulation runs instead of an empty canvas.
-  useEffect(() => {
-    if (defaultChannelAdded.current || channels.length > 0 || boards.length === 0) return;
-    defaultChannelAdded.current = true;
-
-    const board = boards.find((b) => b.id === activeBoardId) ?? boards[0];
-    const wired = new Set<string>();
-    for (const wire of useSimulatorStore.getState().wires) {
-      if (wire.start.componentId === board.id) wired.add(wire.start.pinName);
-      if (wire.end.componentId === board.id) wired.add(wire.end.pinName);
-    }
-    const pins = getPinsForBoardKind(board.boardKind);
-    const editor = useEditorStore.getState();
-    const group = editor.fileGroups[board.activeFileGroupId] ?? [];
-    const files = group.length > 0 ? group : editor.files;
-    const hints = channelHints(files.map((file) => file.content ?? '').join('\n'));
-    const selectedPin = chooseChannelPin(
-      pins.map((pin) => pin.pin),
-      wired,
-      hints.pins,
-    );
-    const choice = pins.find((pin) => pin.pin === selectedPin);
-    if (choice) addChannel(board.id, choice.pin, choice.label);
-    if (hints.timeDivMs !== null) setTimeDivMs(hints.timeDivMs);
-  }, [boards, activeBoardId, channels.length, addChannel, setTimeDivMs]);
-
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [pickerAnchor, setPickerAnchor] = useState<DOMRect | null>(null);
-  const [showTrigger, setShowTrigger] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const addBtnRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const cursorReadoutRef = useRef<HTMLDivElement>(null);
+  const measureEls = useRef(new Map<string, HTMLDivElement>());
+  const viewRef = useRef<ScopeView | null>(null);
+  const dirtyRef = useRef(true);
+  const selectedRef = useRef<string | null>(null);
+  const pendingAutosetRef = useRef<string | null>(null);
+  const defaultChannelAdded = useRef(false);
+
+  const hasScreen = channels.length > 0;
+  const effectiveSelected = channels.some((c) => c.id === selectedId)
+    ? selectedId
+    : (channels[0]?.id ?? null);
+  selectedRef.current = effectiveSelected;
+
+  const registerMeasure = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) measureEls.current.set(id, el);
+    else measureEls.current.delete(id);
+  }, []);
+
+  // First channel: a sketch-aware pin when a board exists, otherwise the
+  // most active point of the circuit (signal generator output, cell +).
+  useEffect(() => {
+    if (defaultChannelAdded.current || channels.length > 0) return;
+    if (boardsCount > 0) {
+      defaultChannelAdded.current = true;
+      addBoardDefaultChannel(activeBoardId);
+      return;
+    }
+    if (pinNetMapSize === 0) return; // wait for the first solve
+    defaultChannelAdded.current = true;
+    const el = useElectricalStore.getState();
+    const target = pickDefaultNet(nets, el.nodeVoltages, el.timeWaveforms?.nodes);
+    if (!target) return;
+    const id = useOscilloscopeStore
+      .getState()
+      .addAnalogChannel({ plus: target.point }, shortNetLabel(target.label));
+    pendingAutosetRef.current = id;
+  }, [boardsCount, activeBoardId, channels.length, pinNetMapSize, nets]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -652,48 +587,12 @@ export const Oscilloscope: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [expanded]);
 
-  const handleQuickAdd = useCallback(() => {
-    const board = boards.find((b) => b.id === activeBoardId) ?? boards[0];
-    if (!board) return;
-    const wired = new Set<string>();
-    for (const wire of useSimulatorStore.getState().wires) {
-      if (wire.start.componentId === board.id) wired.add(wire.start.pinName);
-      if (wire.end.componentId === board.id) wired.add(wire.end.pinName);
-    }
-    const pins = getPinsForBoardKind(board.boardKind);
-    const editor = useEditorStore.getState();
-    const group = editor.fileGroups[board.activeFileGroupId] ?? [];
-    const files = group.length > 0 ? group : editor.files;
-    const hints = channelHints(files.map((file) => file.content ?? '').join('\n'));
-    const selectedPin = chooseChannelPin(
-      pins.map((pin) => pin.pin),
-      wired,
-      hints.pins,
-    );
-    const choice = pins.find((pin) => pin.pin === selectedPin);
-    if (choice) addChannel(board.id, choice.pin, choice.label);
-    if (hints.timeDivMs !== null) setTimeDivMs(hints.timeDivMs);
-  }, [boards, activeBoardId, addChannel, setTimeDivMs]);
-
-  const handleTogglePicker = () => {
-    if (showPicker) {
-      setShowPicker(false);
-      setPickerAnchor(null);
-    } else {
-      const rect = addBtnRef.current?.getBoundingClientRect() ?? null;
-      setPickerAnchor(rect);
-      setShowPicker(true);
-    }
-  };
-
-  // Close picker on outside click (checks both the button and the portal dropdown)
+  // Close the picker on an outside click.
   useEffect(() => {
     if (!showPicker) return;
     const handler = (e: MouseEvent) => {
       const target = e.target as Node;
-      const inBtn = addBtnRef.current?.contains(target);
-      const inDropdown = dropdownRef.current?.contains(target);
-      if (!inBtn && !inDropdown) {
+      if (!addBtnRef.current?.contains(target) && !dropdownRef.current?.contains(target)) {
         setShowPicker(false);
         setPickerAnchor(null);
       }
@@ -702,77 +601,237 @@ export const Oscilloscope: React.FC = () => {
     return () => document.removeEventListener('mousedown', handler);
   }, [showPicker]);
 
-  // ── Display window ──────────────────────────────────────────────────────
-  const [, forceRedraw] = useState(0);
-  const rafRef = useRef<number | null>(null);
+  const runAutoset = useCallback((onlyId?: string) => {
+    const store = useOscilloscopeStore.getState();
+    let timeDiv: number | null = null;
+    let hasRoll = false;
+    const trigId = store.triggerChannelId ?? store.channels[0]?.id;
+    for (const ch of store.channels) {
+      if (onlyId && ch.id !== onlyId) continue;
+      if (!ch.visible) continue;
+      const res = autosetChannel(ch, store);
+      if (!res) continue;
+      if (ch.kind === 'analog' && getAnalogTrace(ch.id)?.domain === 'roll') hasRoll = true;
+      if (ch.kind === 'analog') {
+        store.updateChannel(ch.id, { voltsPerDiv: res.voltsPerDiv, offsetDiv: res.offsetDiv });
+      }
+      if (res.timeDivMs !== null && (timeDiv === null || ch.id === trigId)) timeDiv = res.timeDivMs;
+    }
+    if (timeDiv !== null) store.setTimeDivMs(timeDiv);
+    // DC only: a 2 s rolling window, unless other channels own the time base.
+    else if (hasRoll && (!onlyId || store.channels.length === 1)) store.setTimeDivMs(200);
+    // Mid-level trigger follows the signal as it changes.
+    store.setTriggerLevel(null);
+    dirtyRef.current = true;
+  }, []);
+
+  // ── Animation loop: acquire, draw, update readouts ─────────────────────
+  useEffect(() => {
+    let raf = 0;
+    let lastDraw = 0;
+    let lastReadout = 0;
+    const markDirty = () => {
+      dirtyRef.current = true;
+    };
+    const unsubOsc = useOscilloscopeStore.subscribe(markDirty);
+    // Capture every published solve (MCU edges re-solve between frames).
+    const unsubEl = useElectricalStore.subscribe((st) => {
+      if (acquireAnalog(st, performance.now())) dirtyRef.current = true;
+    });
+
+    const frame = (ts: number) => {
+      raf = requestAnimationFrame(frame);
+      if (ts - lastDraw < 50) return; // ~20 fps is plenty for a scope
+      lastDraw = ts;
+      const s = useOscilloscopeStore.getState();
+      const now = performance.now();
+      if (s.running && acquireAnalog(useElectricalStore.getState(), now)) dirtyRef.current = true;
+
+      const pending = pendingAutosetRef.current;
+      if (pending && getAnalogTrace(pending)) {
+        pendingAutosetRef.current = null;
+        runAutoset(pending);
+      }
+
+      const hasDigital = s.channels.some((c) => c.kind === 'digital');
+      const live =
+        s.running &&
+        (s.channels.some((c) => c.kind === 'analog' && getAnalogTrace(c.id)?.domain === 'roll') ||
+          (hasDigital && useSimulatorStore.getState().boards.some((b) => b.running)));
+      const canvas = canvasRef.current;
+      if (!canvas || (!dirtyRef.current && !live)) return;
+      dirtyRef.current = false;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.width / dpr;
+      const height = canvas.height / dpr;
+      const view = computeView(s, now);
+      viewRef.current = view;
+      const status = !s.running
+        ? s.triggerStatus === 'captured'
+          ? 'STOP · captured'
+          : 'STOP'
+        : s.triggerMode === 'auto'
+          ? 'RUN'
+          : s.triggerStatus === 'triggered'
+            ? "RUN · Trig'd"
+            : 'RUN · Armed';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawScope(ctx, width, height, s, view, {
+        selectedId: selectedRef.current,
+        statusText: status,
+      });
+
+      if (ts - lastReadout > 250) {
+        lastReadout = ts;
+        updateReadouts(s, view);
+      }
+    };
+
+    const updateReadouts = (
+      s: ReturnType<typeof useOscilloscopeStore.getState>,
+      view: ScopeView,
+    ) => {
+      for (const ch of s.channels) {
+        const el = measureEls.current.get(ch.id);
+        if (!el) continue;
+        const m = measureChannel(ch, s, view);
+        const set = (k: string, text: string) => {
+          const cell = el.querySelector<HTMLElement>(`[data-k="${k}"]`);
+          if (cell && cell.textContent !== text) cell.textContent = text;
+        };
+        set('vpp', formatVolts(m?.vpp));
+        set('vavg', formatVolts(m?.vavg));
+        set('vrms', formatVolts(m?.vrms));
+        set('vmax', formatVolts(m?.vmax));
+        set('vmin', formatVolts(m?.vmin));
+        set('freq', formatHertz(m?.frequency));
+        set('period', formatSeconds(m?.period));
+        set('duty', m?.duty != null ? `${(m.duty * 100).toFixed(1)}%` : '--');
+        set(
+          'note',
+          ch.kind === 'analog' && isAnalogUnwired(ch.id)
+            ? 'Probe is not on a solved net. Wire it into the circuit.'
+            : !m
+              ? ch.kind === 'digital'
+                ? 'Waiting for the sketch to drive this pin.'
+                : 'Waiting for the circuit to solve.'
+              : '',
+        );
+      }
+      const out = cursorReadoutRef.current;
+      if (out) out.textContent = cursorText(s, view, selectedRef.current);
+    };
+
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      unsubOsc();
+      unsubEl();
+    };
+  }, [runAutoset]);
+
+  // Keep the canvas backing store matched to its box (and the DPR).
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const wrap = screenRef.current;
+    if (!canvas || !wrap) return;
+    const resize = () => {
+      const { width, height } = wrap.getBoundingClientRect();
+      if (width === 0 || height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      dirtyRef.current = true;
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [hasScreen]);
 
   useEffect(() => {
-    if (anyRunning && capturing) {
-      // Redraw at 20 fps while capturing instead of the full 60 Hz rAF rate.
-      // Each tick only bumps a counter; the canvases re-render from the
-      // sample buffers, which keeps CPU and memory usage low on weaker
-      // laptop chipsets.
-      const tick = () => {
-        forceRedraw((n) => n + 1);
-        rafRef.current = window.setTimeout(tick, 50);
-      };
-      rafRef.current = window.setTimeout(tick, 50);
-      return () => {
-        if (rafRef.current !== null) window.clearTimeout(rafRef.current);
-      };
-    }
-  }, [anyRunning, capturing]);
+    dirtyRef.current = true;
+  }, [effectiveSelected]);
 
-  const windowMs = NUM_DIVS * timeDivMs;
-
-  // ── Window positioning ─────────────────────────────────────────────────
-  // Auto mode: window's right edge tracks the most recent sample across
-  // all channels (free-running).  Normal / single mode with a latched
-  // trigger: pin the window around the trigger event so it lands at
-  // `triggerPosition * windowMs` from the left.  Normal / single mode
-  // with NO trigger yet: fall back to free-running so the user can still
-  // see what's happening while waiting for the first edge.
-  let windowEndMs = 0;
-  if (triggerMode !== 'auto' && triggeredAtMs !== null) {
-    windowEndMs = triggeredAtMs + (1 - triggerPosition) * windowMs;
-  } else {
-    for (const ch of channels) {
-      const buf = samples[ch.id] ?? [];
-      if (buf.length > 0) {
-        windowEndMs = Math.max(windowEndMs, buf[buf.length - 1].timeMs);
-      }
-    }
-  }
-  windowEndMs = Math.max(windowEndMs, windowMs);
-
-  // X fraction (0..1) of the trigger marker within the visible window.
-  // null = no marker (auto mode or trigger event outside the window).
-  let triggerXFrac: number | null = null;
-  if (triggerMode !== 'auto' && triggeredAtMs !== null) {
-    const windowStartMs = windowEndMs - windowMs;
-    if (triggeredAtMs >= windowStartMs && triggeredAtMs <= windowEndMs) {
-      triggerXFrac = (triggeredAtMs - windowStartMs) / windowMs;
-    }
-  }
-
-  const handleAddChannel = useCallback(
-    (boardId: string, pin: number, pinLabel: string) => {
-      addChannel(boardId, pin, pinLabel);
-    },
-    [addChannel],
-  );
-
-  // Short display name for a board id — strip leading "arduino-", "raspberry-pi-", etc.
-  const boardShortName = (boardId: string) => {
-    const parts = boardId.split('-');
-    // If numeric suffix like "arduino-uno-2", keep the suffix
-    const last = parts[parts.length - 1];
-    const isNum = /^\d+$/.test(last);
-    if (isNum && parts.length >= 2) {
-      return `${parts[parts.length - 2]}-${last}`;
-    }
-    return last;
+  // ── Cursor dragging and wheel zoom on the screen ───────────────────────
+  const dragRef = useRef<'a' | 'b' | null>(null);
+  const cursorFrac = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current!;
+    const box = canvas.getBoundingClientRect();
+    const r = plotRect(box.width, box.height);
+    const mode = useOscilloscopeStore.getState().cursors.mode;
+    return mode === 'time' ? (e.clientX - box.left - r.x) / r.w : (e.clientY - box.top - r.y) / r.h;
   };
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { cursors, setCursors } = useOscilloscopeStore.getState();
+    if (cursors.mode === 'off') return;
+    const f = cursorFrac(e);
+    const which = Math.abs(f - cursors.a) <= Math.abs(f - cursors.b) ? 'a' : 'b';
+    dragRef.current = which;
+    setCursors({ [which]: f });
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current) return;
+    useOscilloscopeStore.getState().setCursors({ [dragRef.current]: cursorFrac(e) });
+  };
+  const onPointerUp = () => {
+    dragRef.current = null;
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Wheel = time/div, Shift+wheel = selected channel volts/div.
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const s = useOscilloscopeStore.getState();
+      if (e.shiftKey) {
+        const ch = s.channels.find((c) => c.id === selectedRef.current);
+        if (ch)
+          s.updateChannel(ch.id, { voltsPerDiv: stepKnob(VOLTS_DIV_STEPS, ch.voltsPerDiv, dir) });
+      } else {
+        s.setTimeDivMs(stepKnob(TIME_DIV_STEPS_MS, s.timeDivMs, dir));
+      }
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [hasScreen]);
+
+  // ── Export ─────────────────────────────────────────────────────────────
+  const exportCsv = () => {
+    const s = useOscilloscopeStore.getState();
+    const view = viewRef.current ?? computeView(s, performance.now());
+    triggerDownload(new Blob([buildScopeCsv(s, view)], { type: 'text/csv' }), 'scope-capture.csv');
+  };
+  const exportPng = () => {
+    canvasRef.current?.toBlob((blob) => {
+      if (blob) triggerDownload(blob, 'scope-screen.png');
+    }, 'image/png');
+  };
+
+  const togglePicker = () => {
+    if (showPicker) {
+      setShowPicker(false);
+      setPickerAnchor(null);
+    } else {
+      setPickerAnchor(addBtnRef.current?.getBoundingClientRect() ?? null);
+      setShowPicker(true);
+    }
+  };
+
+  const store = useOscilloscopeStore.getState();
+  const trigCh = channels.find((c) => c.id === (triggerChannelId ?? channels[0]?.id));
+  const levelStep = trigCh ? trigCh.voltsPerDiv / 5 : 0.1;
+
+  const statusLabel =
+    triggerStatus === 'triggered' ? "Trig'd" : triggerStatus === 'captured' ? 'Captured' : 'Armed';
 
   return (
     <>
@@ -780,226 +839,283 @@ export const Oscilloscope: React.FC = () => {
         <div className="osc-backdrop" onClick={() => setExpanded(false)} aria-hidden="true" />
       )}
       <div className={`osc-container${expanded ? ' osc-container-expanded' : ''}`}>
-        {/* ── Header ── */}
         <div className="osc-header">
           <span className="osc-title">
-            <span
-              className={`osc-live-dot${capturing && anyRunning ? ' is-live' : ''}`}
-              title={capturing ? 'Capture running' : 'Capture paused'}
-            />
+            <span className={`osc-live-dot${running ? ' is-live' : ''}`} />
             {t('editor.oscilloscope.title')}
           </span>
 
-          {/* Add Channel button + portal picker */}
           <button
             ref={addBtnRef}
             className="osc-btn"
-            onClick={handleTogglePicker}
-            title={t('editor.oscilloscope.addChannelTitle')}
+            onClick={togglePicker}
+            title="Probe a point in the circuit or a board pin"
+            aria-expanded={showPicker}
           >
-            + {t('editor.oscilloscope.addChannel')}
+            + Probe
           </button>
-          <button
-            className="osc-btn"
-            onClick={handleQuickAdd}
-            title="Monitor the first wired pin on the active board"
-          >
-            Auto
-          </button>
-
           {showPicker && pickerAnchor && (
-            <ChannelPicker
-              onAdd={handleAddChannel}
-              activeChannels={channels}
+            <ProbePicker
+              anchorRect={pickerAnchor}
+              dropdownRef={dropdownRef}
               onClose={() => {
                 setShowPicker(false);
                 setPickerAnchor(null);
               }}
-              anchorRect={pickerAnchor}
-              dropdownRef={dropdownRef}
+              onAdded={(id) => {
+                if (id) {
+                  setSelectedId(id);
+                  pendingAutosetRef.current = id;
+                }
+              }}
             />
           )}
 
-          {/* Time / div */}
-          <span className="osc-label">{t('editor.oscilloscope.timeDiv')}</span>
+          <button
+            className={`osc-btn osc-run${running ? ' is-running' : ' is-stopped'}`}
+            onClick={() => store.setCapturing(!running)}
+            title={running ? 'Freeze the screen' : 'Resume capture'}
+          >
+            {running ? 'Stop' : 'Run'}
+          </button>
+          <button
+            className={`osc-btn${triggerMode === 'single' ? ' osc-btn-active' : ''}`}
+            onClick={() =>
+              triggerMode === 'single' ? store.rearmTrigger() : store.setTriggerMode('single')
+            }
+            title="Capture one triggered sweep, then stop"
+          >
+            Single
+          </button>
+          <button
+            className="osc-btn"
+            onClick={() => runAutoset()}
+            title="Fit every trace and pick a time base"
+          >
+            Auto set
+          </button>
+
+          <span className="osc-sep" />
+
+          <div className="osc-knob" title="Time per division (mouse wheel on the screen)">
+            <button
+              onClick={() => store.setTimeDivMs(stepKnob(TIME_DIV_STEPS_MS, timeDivMs, -1))}
+              aria-label="Faster time base"
+            >
+              −
+            </button>
+            <span>{formatTimeDiv(timeDivMs)}</span>
+            <button
+              onClick={() => store.setTimeDivMs(stepKnob(TIME_DIV_STEPS_MS, timeDivMs, 1))}
+              aria-label="Slower time base"
+            >
+              +
+            </button>
+          </div>
+
+          <span className="osc-sep" />
+
+          <span className="osc-group" role="group" aria-label="Trigger">
+            <span className="osc-label">Trig</span>
+            <select
+              className="osc-select"
+              value={triggerChannelId ?? channels[0]?.id ?? ''}
+              onChange={(e) => store.setTriggerChannel(e.target.value || null)}
+              title="Trigger source"
+              disabled={channels.length === 0}
+            >
+              {channels.map((c, i) => (
+                <option key={c.id} value={c.id}>
+                  CH{i + 1}
+                </option>
+              ))}
+            </select>
+            <select
+              className="osc-select"
+              value={triggerEdge}
+              onChange={(e) => store.setTriggerEdge(e.target.value as TriggerEdge)}
+              title="Trigger edge"
+            >
+              <option value="rising">↑ Rise</option>
+              <option value="falling">↓ Fall</option>
+              <option value="either">⇅ Both</option>
+            </select>
+            <select
+              className="osc-select"
+              value={triggerMode}
+              onChange={(e) => store.setTriggerMode(e.target.value as TriggerMode)}
+              title="Trigger mode"
+            >
+              <option value="auto">Auto</option>
+              <option value="normal">Normal</option>
+              <option value="single">Single</option>
+            </select>
+            {trigCh?.kind === 'analog' && (
+              <div className="osc-knob" title="Trigger level">
+                <button
+                  onClick={() =>
+                    store.setTriggerLevel(
+                      (triggerLevel ?? viewRef.current?.triggerLevel ?? 0) - levelStep,
+                    )
+                  }
+                  aria-label="Lower trigger level"
+                >
+                  −
+                </button>
+                <span>{triggerLevel === null ? 'Lvl 50%' : formatVolts(triggerLevel)}</span>
+                <button
+                  onClick={() =>
+                    store.setTriggerLevel(
+                      (triggerLevel ?? viewRef.current?.triggerLevel ?? 0) + levelStep,
+                    )
+                  }
+                  aria-label="Raise trigger level"
+                >
+                  +
+                </button>
+              </div>
+            )}
+            {trigCh?.kind === 'analog' && triggerLevel !== null && (
+              <button
+                className="osc-btn"
+                onClick={() => store.setTriggerLevel(null)}
+                title="Trigger at the signal's mid level"
+              >
+                50%
+              </button>
+            )}
+            {triggerMode !== 'auto' && (
+              <span className={`osc-trigger-status osc-trigger-status-${triggerStatus}`}>
+                {statusLabel}
+              </span>
+            )}
+          </span>
+
+          <span className="osc-sep" />
+
           <select
             className="osc-select"
-            value={timeDivMs}
-            onChange={(e) => setTimeDivMs(Number(e.target.value))}
+            value={cursorMode}
+            onChange={(e) => store.setCursors({ mode: e.target.value as CursorMode })}
+            title="Cursors: drag them on the screen"
           >
-            {TIME_DIV_OPTIONS.map(({ label, ms }) => (
-              <option key={ms} value={ms}>
-                {label}
-              </option>
-            ))}
+            <option value="off">Cursors off</option>
+            <option value="time">Time cursors</option>
+            <option value="volts">Volt cursors</option>
           </select>
 
-          {/* Run / Pause */}
-          <button
-            className={`osc-btn${capturing ? '' : ' osc-btn-active'}`}
-            onClick={() => setCapturing(!capturing)}
-            title={capturing ? t('editor.oscilloscope.pauseTitle') : t('editor.oscilloscope.resumeTitle')}
-          >
-            {capturing ? `⏸ ${t('editor.oscilloscope.pause')}` : `▶ ${t('editor.oscilloscope.run')}`}
-          </button>
-
-          {/* Trigger controls stay folded away until needed. */}
-          <button
-            className={`osc-btn${showTrigger || triggerMode !== 'auto' ? ' osc-btn-active' : ''}`}
-            onClick={() => setShowTrigger((value) => !value)}
-            title="Trigger configuration"
-          >
-            Trigger
-          </button>
-
-          {showTrigger && (
-            <div className="osc-header-advanced">
-              <select
-                className="osc-select"
-                value={triggerMode}
-                onChange={(e) => setTriggerMode(e.target.value as TriggerMode)}
-                title="Trigger mode"
-              >
-                <option value="auto">Auto, free running</option>
-                <option value="normal">Normal, latch every edge</option>
-                <option value="single">Single, capture one edge</option>
-              </select>
-
-              {triggerMode !== 'auto' && (
-                <>
-                  <select
-                    className="osc-select"
-                    value={triggerChannelId ?? channels[0]?.id ?? ''}
-                    onChange={(e) => setTriggerChannel(e.target.value || null)}
-                    title="Trigger source"
-                    disabled={channels.length <= 1}
-                  >
-                    {channels.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {boardShortName(c.boardId)}:{c.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="osc-select"
-                    value={triggerEdge}
-                    onChange={(e) => setTriggerEdge(e.target.value as TriggerEdge)}
-                    title="Trigger edge"
-                  >
-                    <option value="rising">↑ Rising</option>
-                    <option value="falling">↓ Falling</option>
-                    <option value="either">⇅ Either</option>
-                  </select>
-
-                  <select
-                    className="osc-select"
-                    value={triggerPosition}
-                    onChange={(e) => setTriggerPosition(Number(e.target.value))}
-                    title="Where the trigger sits in the window"
-                  >
-                    <option value={0.1}>10% from left</option>
-                    <option value={0.5}>Centre</option>
-                    <option value={0.9}>90% from left</option>
-                  </select>
-
-                  <span
-                    className={`osc-trigger-status osc-trigger-status-${triggerStatus}`}
-                    title={`Trigger status: ${triggerStatus}`}
-                  >
-                    {triggerStatus === 'armed' && 'Armed'}
-                    {triggerStatus === 'triggered' && 'Triggered'}
-                    {triggerStatus === 'captured' && 'Captured'}
-                    {triggerStatus === 'idle' && 'Idle'}
-                  </span>
-
-                  {triggerMode === 'single' && triggerStatus === 'captured' && (
-                    <button
-                      className="osc-btn osc-btn-active"
-                      onClick={rearmTrigger}
-                      title="Re-arm and capture the next triggering edge"
-                    >
-                      Re-arm
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Clear */}
-          <button
-            className="osc-btn osc-btn-danger"
-            onClick={clearSamples}
-            title={t('editor.oscilloscope.clearTitle')}
-          >
-            {t('editor.oscilloscope.clear')}
-          </button>
-
-          <button
-            className="osc-btn osc-expand-btn"
-            onClick={() => setExpanded((value) => !value)}
-            title={expanded ? 'Return the scope to the panel' : 'Expand the scope to a large display'}
-          >
-            {expanded ? 'Collapse' : 'Expand'}
-          </button>
+          <span className="osc-header-end">
+            <button
+              className="osc-btn"
+              onClick={exportCsv}
+              disabled={channels.length === 0}
+              title="Save the trace on screen as CSV"
+            >
+              CSV
+            </button>
+            <button
+              className="osc-btn"
+              onClick={exportPng}
+              disabled={channels.length === 0}
+              title="Save the screen as a PNG image"
+            >
+              PNG
+            </button>
+            <button
+              className="osc-btn osc-btn-danger"
+              onClick={store.clearSamples}
+              title={t('editor.oscilloscope.clearTitle')}
+            >
+              {t('editor.oscilloscope.clear')}
+            </button>
+            <button
+              className="osc-btn"
+              onClick={() => setExpanded((v) => !v)}
+              title={
+                expanded ? 'Return the scope to the panel' : 'Expand the scope to a large display'
+              }
+            >
+              {expanded ? 'Collapse' : 'Expand'}
+            </button>
+          </span>
         </div>
 
-        {/* ── Waveforms ── */}
         {channels.length === 0 ? (
           <div className="osc-empty">
             <span>{t('editor.oscilloscope.noChannels')}</span>
-            <span style={{ color: '#777' }}>{t('editor.oscilloscope.noChannelsHint')}</span>
-            <button className="osc-btn" onClick={handleQuickAdd} type="button">
-              Monitor the active board
-            </button>
+            <span className="osc-empty-hint">
+              Use + Probe to watch any point of your circuit. Batteries, resistors, capacitors and
+              the signal generator all work without a board.
+            </span>
+            {boardsCount > 0 && (
+              <button
+                className="osc-btn"
+                onClick={() => addBoardDefaultChannel(activeBoardId)}
+                type="button"
+              >
+                Monitor the active board
+              </button>
+            )}
           </div>
         ) : (
-          <>
-            <div className="osc-waveforms">
-              {channels.map((ch) => {
-                const readout = measureChannel(samples[ch.id] ?? [], windowEndMs, windowMs);
-                return (
-                  <div key={ch.id} className="osc-channel-row">
-                    <div className="osc-channel-label">
-                      <div className="osc-channel-label-top">
-                        <span className="osc-channel-name" style={{ color: ch.color }}>
-                          {ch.label}
-                        </span>
-                        <button
-                          className="osc-channel-remove"
-                          onClick={() => removeChannel(ch.id)}
-                          title={t('editor.oscilloscope.removeChannel', { label: ch.label })}
-                        >
-                          ×
-                        </button>
-                      </div>
-                      <span className="osc-channel-board" title={ch.boardId}>
-                        {boardShortName(ch.boardId)}
-                      </span>
-                      <span className="osc-channel-measure">{formatFrequency(readout.frequency)}</span>
-                      <span className="osc-channel-duty">
-                        {Math.round(readout.duty * 100)}% ·{' '}
-                        {readout.state === null ? '--' : readout.state ? 'HIGH' : 'LOW'}
-                      </span>
-                    </div>
-
-                    <ChannelCanvas
-                      channel={ch}
-                      samples={samples[ch.id] ?? []}
-                      windowEndMs={windowEndMs}
-                      windowMs={windowMs}
-                      triggerXFrac={triggerXFrac}
-                    />
-                  </div>
-                );
-              })}
+          <div className="osc-body">
+            <div className="osc-screen-col">
+              <div ref={screenRef} className="osc-screen">
+                <canvas
+                  ref={canvasRef}
+                  className={`osc-canvas${cursorMode !== 'off' ? ' has-cursors' : ''}`}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
+                  aria-label="Oscilloscope screen"
+                  role="img"
+                />
+              </div>
+              {cursorMode !== 'off' && (
+                <div ref={cursorReadoutRef} className="osc-cursor-readout" aria-live="polite" />
+              )}
             </div>
-
-            <RulerCanvas windowEndMs={windowEndMs} windowMs={windowMs} timeDivMs={timeDivMs} />
-          </>
+            <div className="osc-side">
+              {channels.map((ch, i) => (
+                <ChannelCard
+                  key={ch.id}
+                  channel={ch}
+                  index={i}
+                  selected={ch.id === effectiveSelected}
+                  onSelect={() => setSelectedId(ch.id)}
+                  registerMeasure={registerMeasure}
+                  nets={nets}
+                  across={across}
+                />
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </>
   );
 };
+
+/** Cursor readout: Δt and 1/Δt, or both levels and ΔV on the selected channel. */
+function cursorText(
+  s: ReturnType<typeof useOscilloscopeStore.getState>,
+  view: ScopeView,
+  selectedId: string | null,
+): string {
+  const { mode, a, b } = s.cursors;
+  if (mode === 'time') {
+    const dt = (Math.abs(b - a) * view.windowMs) / 1000;
+    return `A ${formatSeconds((a * view.windowMs) / 1000)}   B ${formatSeconds((b * view.windowMs) / 1000)}   Δt ${formatSeconds(dt)}   1/Δt ${formatHertz(dt > 0 ? 1 / dt : null)}`;
+  }
+  if (mode === 'volts') {
+    const ch = s.channels.find((c) => c.id === selectedId) ?? s.channels[0];
+    if (!ch) return '';
+    const volts = (f: number) => ((0.5 - f) * V_DIVS - ch.offsetDiv) * ch.voltsPerDiv;
+    const va = volts(a);
+    const vb = volts(b);
+    const n = s.channels.indexOf(ch) + 1;
+    return `CH${n}   A ${formatVolts(va)}   B ${formatVolts(vb)}   ΔV ${formatVolts(Math.abs(va - vb))}`;
+  }
+  return '';
+}

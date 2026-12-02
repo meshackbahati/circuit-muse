@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-built from the structure Fritzing 0.9.x writes: no breadboard, every
+     connection is a jumper wire or a part leg plugged straight into another.
+     Arduino Uno (Rev3) + 4-leg tactile pushbutton (core/pushbutton_4_horizontal.fzp,
+     moduleId 20A9BBEE34_ST) with a 10k pull-down + red 3mm LED with 220Ω.
+       D2  (connector63) → Wire1 → button Pin 1 (connector0)
+       button Pin 2 (connector1, same bus as Pin 1) ↔ R2 connector0 (leg plugged in)
+       R2 connector1 → Wire5 → GND (connector89)
+       button Pin 3 (connector2) → Wire2 → 5V (connector87)
+       D13 (connector56) → Wire3a → Wire3b (a bend) → R1 connector0
+       R1 connector1 ↔ LED1 anode (connector1, leg plugged in)
+       LED1 cathode (connector0) → Wire4 → GND (connector88)
+     plus a part CircuitMuse doesn't have (HIH-4030) wired to 3V3, and a
+     schematic-only wire that must not leak into the breadboard nets. -->
+<module fritzingVersion="0.9.6b.2021-03-05.CD-138-0-9f1c4a8">
+    <views>
+        <view name="breadboardView" backgroundColor="#ffffff" gridSize="0.1in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+        <view name="schematicView" backgroundColor="#ffffff" gridSize="7.5mm" showGrid="1" alignToGrid="1" viewFromBelow="0"/>
+    </views>
+    <instances>
+        <instance moduleIdRef="arduino_Uno_Rev3(fix)" modelIndex="7001" path=":/resources/parts/core/arduino_Uno_Rev3(fix).fzp">
+            <title>Arduino Uno (Rev3)</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="1.5" x="40" y="40"/>
+                    <connectors>
+                        <connector connectorId="connector63" layer="breadboard">
+                            <connects><connect connectorId="connector0" modelIndex="7101" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector87" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7102" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector56" layer="breadboard">
+                            <connects><connect connectorId="connector0" modelIndex="7103" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector88" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7105" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector89" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7106" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector86" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7107" layer="breadboardWire"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+                <schematicView layer="schematic">
+                    <geometry z="1.5" x="-300" y="0"/>
+                    <connectors>
+                        <connector connectorId="connector65" layer="schematic">
+                            <connects><connect connectorId="connector0" modelIndex="7200" layer="schematicTrace"/></connects>
+                        </connector>
+                    </connectors>
+                </schematicView>
+            </views>
+        </instance>
+        <instance moduleIdRef="20A9BBEE34_ST" modelIndex="7010" path=":/resources/parts/core/pushbutton_4_horizontal.fzp">
+            <property name="form" value="[THT]"/>
+            <title>S1</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="2.5" x="420" y="60"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7101" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboard">
+                            <connects><connect connectorId="connector0" modelIndex="7030" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector2" layer="breadboard">
+                            <connects><connect connectorId="connector0" modelIndex="7102" layer="breadboardWire"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+            </views>
+        </instance>
+        <instance moduleIdRef="ResistorModuleID" modelIndex="7030" path=":/resources/parts/core/resistor.fzp">
+            <property name="resistance" value="10kΩ"/>
+            <title>R2</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="3.5" x="470" y="120"><transform m11="0" m12="1" m13="0" m21="-1" m22="0" m23="0" m31="0" m32="0" m33="1"/></geometry>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7010" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboard">
+                            <connects><connect connectorId="connector0" modelIndex="7106" layer="breadboardWire"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+            </views>
+        </instance>
+        <instance moduleIdRef="ResistorModuleID" modelIndex="7020" path=":/resources/parts/core/resistor.fzp">
+            <property name="resistance" value="220Ω"/>
+            <title>R1</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="3.6" x="420" y="260"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7104" layer="breadboardWire"/></connects>
+                        </connector>
+                        <connector connectorId="connector1" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7040" layer="breadboard"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+            </views>
+        </instance>
+        <instance moduleIdRef="3mmColorLEDModuleID" modelIndex="7040" path=":/resources/parts/core/LED-generic-3mm.fzp">
+            <property name="color" value="Green (570nm)"/>
+            <title>LED1</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="4.5" x="500" y="250"/>
+                    <connectors>
+                        <connector connectorId="connector1" layer="breadboard">
+                            <connects><connect connectorId="connector1" modelIndex="7020" layer="breadboard"/></connects>
+                        </connector>
+                        <connector connectorId="connector0" layer="breadboard">
+                            <connects><connect connectorId="connector0" modelIndex="7105" layer="breadboardWire"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+                <schematicView layer="schematic">
+                    <geometry z="4.5" x="200" y="0"/>
+                    <connectors>
+                        <connector connectorId="connector1" layer="schematic">
+                            <connects><connect connectorId="connector1" modelIndex="7200" layer="schematicTrace"/></connects>
+                        </connector>
+                    </connectors>
+                </schematicView>
+            </views>
+        </instance>
+        <instance moduleIdRef="SparkFun-Sensors-HIH-4030" modelIndex="7050" path="/home/user/Documents/Fritzing/parts/user/SparkFun-Sensors-HIH-4030.fzp">
+            <title>U1</title>
+            <views>
+                <breadboardView layer="breadboard">
+                    <geometry z="5.5" x="700" y="60"/>
+                    <connectors>
+                        <connector connectorId="connector0" layer="breadboard">
+                            <connects><connect connectorId="connector0" modelIndex="7107" layer="breadboardWire"/></connects>
+                        </connector>
+                    </connectors>
+                </breadboardView>
+            </views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7101" path=":/resources/parts/core/wire.fzp">
+            <title>Wire1</title>
+            <views><breadboardView layer="breadboardWire">
+                <geometry z="6.5" x="300" y="49" x1="0" y1="0" x2="120" y2="20" wireFlags="64"/>
+                <wireExtras mils="22.2222" color="#418dd9" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="breadboardWire"><connects><connect connectorId="connector63" modelIndex="7001" layer="breadboard"/></connects></connector>
+                    <connector connectorId="connector1" layer="breadboardWire"><connects><connect connectorId="connector0" modelIndex="7010" layer="breadboard"/></connects></connector>
+                </connectors>
+            </breadboardView></views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7102" path=":/resources/parts/core/wire.fzp">
+            <title>Wire2</title>
+            <views><breadboardView layer="breadboardWire">
+                <geometry z="6.6" x="440" y="60" x1="0" y1="0" x2="-260" y2="190" wireFlags="64"/>
+                <wireExtras mils="22.2222" color="#cc1414" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="breadboardWire"><connects><connect connectorId="connector2" modelIndex="7010" layer="breadboard"/></connects></connector>
+                    <connector connectorId="connector1" layer="breadboardWire"><connects><connect connectorId="connector87" modelIndex="7001" layer="breadboard"/></connects></connector>
+                </connectors>
+            </breadboardView></views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7103" path=":/resources/parts/core/wire.fzp">
+            <title>Wire3</title>
+            <views><breadboardView layer="breadboardWire">
+                <geometry z="6.7" x="310" y="49" x1="0" y1="0" x2="0" y2="200" wireFlags="64"/>
+                <wireExtras mils="22.2222" color="#ffe24d" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="breadboardWire"><connects><connect connectorId="connector56" modelIndex="7001" layer="breadboard"/></connects></connector>
+                    <connector connectorId="connector1" layer="breadboardWire"><connects><connect connectorId="connector0" modelIndex="7104" layer="breadboardWire"/></connects></connector>
+                </connectors>
+            </breadboardView></views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7104" path=":/resources/parts/core/wire.fzp">
+            <title>Wire4</title>
+            <views><breadboardView layer="breadboardWire">
+                <geometry z="6.8" x="310" y="249" x1="0" y1="0" x2="110" y2="16" wireFlags="64"/>
+                <wireExtras mils="22.2222" color="#ffe24d" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="breadboardWire"><connects><connect connectorId="connector1" modelIndex="7103" layer="breadboardWire"/></connects></connector>
+                    <connector connectorId="connector1" layer="breadboardWire"><connects><connect connectorId="connector0" modelIndex="7020" layer="breadboard"/></connects></connector>
+                </connectors>
+            </breadboardView></views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7105" path=":/resources/parts/core/wire.fzp">
+            <title>Wire5</title>
+            <views><breadboardView layer="breadboardWire">
+                <geometry z="6.9" x="509" y="290" x1="0" y1="0" x2="-330" y2="-30" wireFlags="64"/>
+                <wireExtras mils="22.2222" color="#404040" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="breadboardWire"><connects><connect connectorId="connector0" modelIndex="7040" layer="breadboard"/></connects></connector>
+                    <connector connectorId="connector1" layer="breadboardWire"><connects><connect connectorId="connector88" modelIndex="7001" layer="breadboard"/></connects></connector>
+                </connectors>
+            </breadboardView></views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7106" path=":/resources/parts/core/wire.fzp">
+            <title>Wire6</title>
+            <views><breadboardView layer="breadboardWire">
+                <geometry z="7" x="470" y="160" x1="0" y1="0" x2="-280" y2="100" wireFlags="64"/>
+                <wireExtras mils="22.2222" color="#404040" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="breadboardWire"><connects><connect connectorId="connector1" modelIndex="7030" layer="breadboard"/></connects></connector>
+                    <connector connectorId="connector1" layer="breadboardWire"><connects><connect connectorId="connector89" modelIndex="7001" layer="breadboard"/></connects></connector>
+                </connectors>
+            </breadboardView></views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7107" path=":/resources/parts/core/wire.fzp">
+            <title>Wire7</title>
+            <views><breadboardView layer="breadboardWire">
+                <geometry z="7.1" x="700" y="60" x1="0" y1="0" x2="-540" y2="200" wireFlags="64"/>
+                <wireExtras mils="22.2222" color="#cc1414" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="breadboardWire"><connects><connect connectorId="connector0" modelIndex="7050" layer="breadboard"/></connects></connector>
+                    <connector connectorId="connector1" layer="breadboardWire"><connects><connect connectorId="connector86" modelIndex="7001" layer="breadboard"/></connects></connector>
+                </connectors>
+            </breadboardView></views>
+        </instance>
+        <instance moduleIdRef="WireModuleID" modelIndex="7200" path=":/resources/parts/core/wire.fzp">
+            <title>Wire8</title>
+            <views><schematicView layer="schematicTrace">
+                <geometry z="8" x="-100" y="40" x1="0" y1="0" x2="300" y2="0" wireFlags="128"/>
+                <wireExtras mils="9.7222" color="#404040" opacity="1" banded="0"/>
+                <connectors>
+                    <connector connectorId="connector0" layer="schematicTrace"><connects><connect connectorId="connector65" modelIndex="7001" layer="schematic"/></connects></connector>
+                    <connector connectorId="connector1" layer="schematicTrace"><connects><connect connectorId="connector1" modelIndex="7040" layer="schematic"/></connects></connector>
+                </connectors>
+            </schematicView></views>
+        </instance>
+    </instances>
+    <programs>
+        <program language="Arduino">Button/Button.ino</program>
+    </programs>
+</module>

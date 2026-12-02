@@ -2,6 +2,7 @@
  * Projects modal — list, open, delete, create new projects.
  */
 
+import { usePcbStore } from '../../pcb/store';
 import { useState, useEffect } from 'react';
 import {
   getAllProjects,
@@ -66,6 +67,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({ onClose }) => {
     });
     useEditorStore.getState().loadFiles([{ name: 'sketch.ino', content: '' }]);
     useAgentStore.getState().setMessages([]);
+    usePcbStore.getState().setLayout(null);
     setWorkspaceProject(crypto.randomUUID(), 'Untitled Project');
     onClose();
   };

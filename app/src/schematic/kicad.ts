@@ -189,11 +189,16 @@ export function generateKicadSchematic(
   for (const part of netlist.parts) {
     if (emitted.has(part.libId)) continue;
     emitted.add(part.libId);
-    out.push(libSymbolSexpr(part.symbol));
+    // The library symbol carries the footprint too when every part using
+    // it agrees (the per-instance field below is what KiCad's PCB uses).
+    const fps = new Set(netlist.parts.filter((p) => p.libId === part.libId).map((p) => p.footprint));
+    out.push(libSymbolSexpr(part.symbol, fps.size === 1 ? part.footprint : ''));
   }
   const powerNets = new Set<PowerNet>(layout.powers.map((p) => p.net));
-  for (const pn of ['GND', '+5V', '+3V3'] as PowerNet[]) {
-    if (powerNets.has(pn)) out.push(libSymbolSexpr(powerSymbol(pn)));
+  const powerOrder = ['GND', '+5V', '+3V3'];
+  const rank = (n: string) => (powerOrder.includes(n) ? powerOrder.indexOf(n) : 9);
+  for (const pn of [...powerNets].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))) {
+    out.push(libSymbolSexpr(powerSymbol(pn)));
   }
   if (powerNets.size > 0) out.push(libSymbolSexpr(pwrFlagSymbol()));
   out.push('  )');
@@ -294,7 +299,7 @@ export function generateKicadSchematic(
   return out.join('\n') + '\n';
 }
 
-function partUuid(part: SchPart): string {
+export function partUuid(part: Pick<SchPart, 'ref' | 'sourceId'>): string {
   return uuidFrom(`part:${part.ref}:${part.sourceId}`);
 }
 

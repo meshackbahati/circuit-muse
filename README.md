@@ -21,11 +21,12 @@ Release packages bundle the desktop shell, the Python engine, and Arduino CLI. B
 - Compile, Compile All, Run, Run All, Stop, and Reset controls with an output console.
 - Electrical verification that reports shorts, LED overcurrent, resistor overpower, and dark indicators.
 - A serial monitor with baud detection, input with several line endings, and multiple UART channels on ESP32.
-- An oscilloscope that monitors any board and pin, measures frequency and duty, exposes trigger modes and capture, and renders at a bounded redraw rate.
+- A four-channel oscilloscope. A channel can watch a board pin or any point of the circuit solved by SPICE ("R1 pin 1", or the voltage across a part), including circuits with no board. It has volts/div and time/div in 1-2-5 steps, vertical position, DC/AC coupling, Auto set, Run/Stop and Single, a trigger with source, edge, level and mode, readouts of Vpp, average, RMS, max, min, frequency, period and duty, two time or voltage cursors (Δt, 1/Δt, ΔV), and CSV and PNG export. Samples sit in fixed-size buffers drawn at 20 frames a second.
 - Sound: buzzers play while the simulation runs on any board. `tone()` plays at its real pitch (measured from the pin in simulated time), a pin held HIGH beeps like an active buzzer, `analogWrite` plays a PWM tone, and LOW is silent. A Sound button in the canvas header mutes it.
 - Instruments for voltage and current, plus interactive parts such as pushbuttons, switches, potentiometers, keypads, encoders, and I2C displays that respond to pointer input while the simulation runs.
 - A hardware flash dialog that enumerates USB ports, shows readable board names, supports custom port labels, and streams upload progress. ESP32 boards are written with esptool (merged image at 0x0); AVR, RP2040 and other boards use `arduino-cli upload`.
-- A schematic view (Schematic button next to Code / Both / Circuit) drawn automatically from the wiring, with reference designators, values, wires between connected pins (or net labels, with the Wires / Labels toggle) and power symbols, and export to KiCad: a `.kicad_sch` schematic, a `.net` netlist and a `.kicad_pro` project. All 305 gallery examples open in KiCad 10 with no ERC errors. Boards and modules get a generated symbol with the pins in use; resistors, capacitors, LEDs, diodes, switches, potentiometers, transistors and power symbols use the standard KiCad libraries.
+- A schematic view (Schematic button next to Code / Both / Circuit) drawn automatically from the wiring, with reference designators, values, wires between connected pins (each net on its own lane, so different nets never share a line) or net labels (Wires / Labels toggle), and power symbols, including +9V, +12V and VIN rails. It saves as SVG, prints or saves as PDF on one page, and exports to KiCad: a `.kicad_sch` schematic, a `.net` netlist and a `.kicad_pro` project. The export is ready for PCB layout: every part has a KiCad standard-library footprint, chips are numbered like their real package (DIP-14 for a 74HC00, TO-220 for a 7805, E-B-C for a TO-92 2N2222), and unwired chip supply pins are tied to the rails. Op-amps, regulators, optocouplers, logic gates and 74HC chips, flip-flops, RGB LEDs, buzzers, relays, photodiodes, 7-segment displays, servos, steppers and DIP switches draw as proper symbols. The gallery examples open in KiCad with no ERC errors.
+- A PCB designer (PCB button) that places the parts, routes tracks by hand or automatically, checks the design, and exports Gerbers to order a board, 1:1 print pages for home etching, or a KiCad board. See [PCB design](#pcb-design).
 - A guided tour on first launch, a short "What's new" tour after updates, and Menu → Take the tour to replay it.
 - Projects in IndexedDB with autosave, explicit save, history, import, and export.
 - A docked assistant panel that can be resized, minimized, or closed, with searchable history, pasted or dropped attachments, image input for vision models, and follow-up messages while it works.
@@ -123,13 +124,44 @@ Use Attach file in the assistant panel to add text files, images, PDFs, or DOCX 
 
 Projects are saved locally in IndexedDB. Autosave runs after canvas, code, or chat changes. Use the Projects button in the toolbar for the project list. `Ctrl+S` (`Cmd+S` on macOS) opens the save dialog with the current name. `Ctrl+Shift+S` opens it with a new project id. Each saved entry shows its board count, component count, chat message count, and last change date.
 
-Import accepts `.vlx`, `.zip`, `.json`, and `.fzz` files. Export writes `.vlx`, `.zip`, `.json`, `.html`, and KiCad (`.kicad_sch`, `.net`, `.kicad_pro`) files. The native `.vlx` format keeps boards, file groups, components, wires with waypoints, board options, libraries, baud rate, and chat history. The `.zip` is a Wokwi project (`diagram.json`, sketch, `libraries.txt`) that also carries the full `.vlx`, so a CircuitMuse round trip loses nothing; plain Wokwi zips import from `diagram.json`. Fritzing `.fzz` import reads parts, positions, rotation, resistor and LED values, wires with bends, and the sketch; parts or pins it cannot map are listed as warnings. A file that fails to import shows an error and leaves the open project unchanged; a successful import opens as a new project.
+Import accepts `.vlx`, `.zip`, `.json`, and `.fzz` files. Export writes `.vlx`, `.zip`, `.json`, `.html`, KiCad (`.kicad_sch`, `.net`, `.kicad_pro`, `.kicad_pcb`) files, schematic SVG/PDF, and PCB Gerbers. The native `.vlx` format keeps boards, file groups, components, wires with waypoints, board options, libraries, baud rate, and chat history.
+
+- **Wokwi `.zip`**: `diagram.json`, sketch, `libraries.txt`, plus the full `.vlx`, so a CircuitMuse round trip loses nothing. ESP32 pins are translated both ways (`D2`, `TX0`, `GND.1` in Wokwi; `2`, `1`, `GND2` here). Custom chips travel as `<name>.chip.json` and `<name>.chip.c` and never end up in the sketch. Boards Wokwi does not have are written as their nearest Wokwi board when one exists.
+- **Fritzing `.fzz`**: parts, positions, rotation, resistor and LED values, the sketch, and the connections: wires, breadboard strips and power rails, and parts plugged straight into each other are rebuilt into nets. Arduino Uno, Nano and Mega are mapped from their Fritzing connector tables; ESP32 and Pico custom parts are mapped by pin name from the part file inside the `.fzz`.
+- Anything an import or export cannot carry (a second board in a Wokwi export, an unknown part, a breadboard, a wire to a missing pin) is listed in a notice under the toolbar rather than dropped silently. A file that fails to import shows an error and leaves the open project unchanged; a successful import opens as a new project.
 
 ## Components and simulation
 
 The catalogue has more than 150 parts, including resistors, capacitors, inductors, transistors, LEDs, NeoPixels, servos, relays, pushbuttons, sensors, displays, logic gates, and communication chips. Wires snap to named pins and support waypoints so they can route around parts.
 
 Analog simulation uses ngspice compiled to WebAssembly. Digital and mixed circuits run with the board simulator and shared pin state. Digital inputs follow SPICE-solved net voltages, so buttons, direct 5 V wires, and dividers reach `digitalRead()`. Parts wired to a non-active board drive that board's pin registers. Simulation frames are time-sliced and serial buffers, transcripts, and sample buffers are bounded. Heavy panels (assistant, oscilloscope, schematic, examples, dialogs) load only when opened, so the app stays usable on laptops with 2 GB of RAM.
+
+### Basic circuits
+
+The Basic circuits tab of the parts picker holds a school electricity kit that runs with no microcontroller: press Run and the circuit is solved by SPICE.
+
+| Group | Parts |
+|---|---|
+| Cells and sources | AA, AAA, C and D cells (1.5 V, internal resistance 0.15 / 0.1 / 0.08 / 0.05 Ω), 1.2 V NiMH, 3 V CR2032 coin cell, 3.7 V 18650, 2–4 cell packs, 6 V and 12 V lead-acid, 9 V battery, bench power supply with a current limit (CV/CC), solar cell with a light slider |
+| Loads | Bulbs rated 1.5–12 V and a torch bulb (brightness follows the power they receive; a bulb blows above 1.6× its rating), DC motor (speed follows voltage, reverses with polarity), active buzzer, heater wire |
+| Control | On/off toggle, knife switch, push-to-make, push-to-break, two-way (staircase) switch, fuse that blows above its rating, rheostat |
+| Measuring | Ammeter, voltmeter |
+
+A shorted cell shows a SHORT badge, and its internal resistance keeps the current finite. Each separate circuit takes its first source's − terminal as 0 V. Examples include a torch, bulbs in series and in parallel, cells in series and in parallel, measuring current and voltage, a fuse blowing, a rheostat dimmer, a motor with a knife switch, a staircase light, a short-circuit warning, a solar cell driving a motor and a current-limited power supply.
+
+## PCB design
+
+The PCB button (next to Schematic) turns the circuit into a printed circuit board, from the same netlist and footprints as the KiCad export.
+
+- **Footprints** are generated from their KiCad names: pin headers, DIP packages, TO-92, TO-220, TO-3, SOT-23, axial resistors and diodes, disc and radial capacitors, LEDs, push buttons, slide and DIP switches, potentiometers, battery holders, terminal blocks, fuse holders, relays, buzzers, displays, and Arduino Uno, Nano and Pico outlines. An unknown name falls back to a pin header, with a warning.
+- **Placement**: parts are placed automatically, grouped by what connects to what, and small parts can sit inside an Arduino Uno outline like a shield. Drag to move, R to rotate, Ctrl+Z to undo. The board sizes itself, or you set width and height in mm. When the circuit changes, placed parts stay where they are, new parts drop into free space and removed parts disappear.
+- **Routing**: thin lines show unrouted connections. Draw tracks on the top or bottom copper with 45° and 90° snapping and add vias, or press Autoroute, in two-layer mode or single-sided mode (bottom copper only, for home etching; any jumpers needed are listed). Power nets get wider tracks.
+- **Design check (DRC)**: clearance, shorts between nets, copper outside the board, holes too close, and unrouted connections. Click an issue to zoom to it.
+- **Order a board**: Export → Gerbers writes a zip with copper, silkscreen, solder mask, board outline and drill files, ready to upload to JLCPCB, PCBWay or a local maker.
+- **Etch it yourself**: Export → Print gives 1:1 pages of the copper layer (with a 50 mm scale bar to check the printer, and a mirror option for toner transfer), a drill guide and a placement guide.
+- **Continue in KiCad**: Export → KiCad PCB writes a `.kicad_pcb` file (KiCad 8 format) with footprints, positions, tracks, vias, nets and the outline.
+
+The layout is saved inside the `.vlx` project file and in autosave. Limits: the autorouter leaves some connections for hand routing on dense boards; there is no ground fill, paste layer, bottom-side placement, or BOM / pick-and-place output yet.
 
 ## Hardware flashing
 

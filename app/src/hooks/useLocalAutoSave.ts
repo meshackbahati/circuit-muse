@@ -8,6 +8,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useAgentStore } from '../store/useAgentStore';
 import { useUploadsStore } from '../store/useUploadsStore';
 import { saveProject, type LocalProject } from '../services/localProjectStore';
+import { usePcbStore } from '../pcb/store';
 
 const DEBOUNCE_MS = 3000;
 
@@ -39,6 +40,7 @@ export function useLocalAutoSave(projectId: string, projectName: string) {
         activeBoardId: sim.activeBoardId,
         messages: agent.messages,
         uploads,
+        pcb: usePcbStore.getState().layout ?? undefined,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -62,7 +64,13 @@ export function useLocalAutoSave(projectId: string, projectName: string) {
       timeoutRef.current = setTimeout(save, DEBOUNCE_MS);
     });
 
+    const unsubPcb = usePcbStore.subscribe(() => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      timeoutRef.current = setTimeout(save, DEBOUNCE_MS);
+    });
+
     return () => {
+      unsubPcb();
       unsubSim();
       unsubEditor();
       unsubAgent();

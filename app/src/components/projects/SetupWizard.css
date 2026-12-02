@@ -237,9 +237,11 @@
 }
 
 .setup-progress-fill {
+  width: 100%;
   height: 100%;
   background: var(--color-action-primary);
-  transition: width 0.2s linear;
+  transform-origin: left center;
+  transition: transform 0.2s linear;
 }
 
 .setup-progress-label {

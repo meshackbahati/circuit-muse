@@ -6,6 +6,7 @@
 
 import { circuitExamples } from './examples-circuits';
 import { analogExamples } from './examples-analog';
+import { basicExamples } from './examples-basic';
 import { digitalExamples } from './examples-digital';
 import { hundredDaysExamples } from './examples-100-days';
 import { picowWifiExamples } from './examples-picow-wifi';
@@ -9732,6 +9733,7 @@ except KeyboardInterrupt:
 export const exampleProjects: ExampleProject[] = [
   ...legacyExamples,
   ...circuitExamples,
+  ...basicExamples,
   ...analogExamples,
   ...digitalExamples,
   ...hundredDaysExamples,
